@@ -8,6 +8,7 @@ import {FeePlanChoice, InsufficientGasForModules, InvalidFeeModule, InvalidPlan,
 import {IYieldSeekerFeeModule, InvalidFeeRate} from "../../../src/fees/IYieldSeekerFeeModule.sol";
 import {YIELD_FEE, YieldSeekerYieldFeeModule} from "../../../src/fees/YieldFeeModule.sol";
 import {MockERC20WithDecimals} from "../../mocks/MockERC20.sol";
+import {ReplacementYieldFeeModule} from "../../mocks/MockReplacementFeeModules.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {Test} from "forge-std/Test.sol";
@@ -16,6 +17,12 @@ import {Vm} from "forge-std/Vm.sol";
 contract OverpayingFeeModule is IYieldSeekerFeeModule {
     address public immutable FEE_TRACKER;
     bytes32 public constant FEE_TYPE = keccak256("overpay");
+
+    /// @dev Names whatever module is plugged in now, so the tracker accepts this one as its replacement
+    function REPLACES() external view returns (address) {
+        (, bytes memory current) = FEE_TRACKER.staticcall(abi.encodeWithSignature("feeModules(bytes32)", FEE_TYPE));
+        return abi.decode(current, (address));
+    }
 
     constructor(address tracker) {
         FEE_TRACKER = tracker;
@@ -214,13 +221,13 @@ contract FeeAccountingFuzzTest is Test {
         assertEq(feeTypes.length, 2);
         assertEq(feeTypes[0], YIELD_FEE);
         assertEq(feeTypes[1], BORROW_FEE);
-        YieldSeekerYieldFeeModule replacement = new YieldSeekerYieldFeeModule(tracker, 5_000);
+        ReplacementYieldFeeModule replacement = new ReplacementYieldFeeModule(tracker, 5_000, address(yieldModule));
         tracker.setFeeModule(YIELD_FEE, replacement);
         feeTypes = tracker.moduleFeeTypes();
         assertEq(feeTypes.length, 2);
         assertEq(feeTypes[0], YIELD_FEE);
         assertEq(feeTypes[1], BORROW_FEE);
-        YieldSeekerYieldFeeModule invalidReplacement = new YieldSeekerYieldFeeModule(tracker, 1_000);
+        ReplacementYieldFeeModule invalidReplacement = new ReplacementYieldFeeModule(tracker, 1_000, address(replacement));
         vm.expectRevert(abi.encodeWithSelector(InvalidPlan.selector, YIELD_FEE, uint256(0)));
         tracker.setFeeModule(YIELD_FEE, invalidReplacement);
 

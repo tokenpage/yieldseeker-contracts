@@ -93,9 +93,18 @@ contract YieldSeekerAgentWalletFactory is AWKAgentWalletFactory {
     function createAgentWallet(address owner, uint256 ownerAgentIndex, address baseAsset, bytes32 agentProfile, FeePlanChoice[] calldata feePlans) public onlyRole(AGENT_OPERATOR_ROLE) returns (AgentWallet ret) {
         if (baseAsset == address(0)) revert AWKErrors.ZeroAddress();
         if (baseAsset.code.length == 0) revert AWKErrors.NotAContract(baseAsset);
-        ret = AgentWallet(payable(address(_deployWallet(owner, ownerAgentIndex, agentProfile))));
+        ret = AgentWallet(payable(address(_deployWallet(owner, ownerAgentIndex, agentProfile, bytes32(uint256(uint160(baseAsset)))))));
         ret.initialize(owner, ownerAgentIndex, baseAsset, agentProfile);
         if (feePlans.length > 0) _agentProfileFeeTrackerMap[agentProfile].initWalletPlans(address(ret), feePlans);
         emit AgentWalletCreated(address(ret), owner, ownerAgentIndex, baseAsset, agentProfile);
+    }
+
+    /**
+     * @notice The address createAgentWallet gives these inputs, whether or not the wallet exists yet
+     * @dev The base asset and profile are part of the address, so a wallet's address differs between chains unless its
+     *      base asset has the same address on both
+     */
+    function getAddress(address owner, uint256 ownerAgentIndex, address baseAsset, bytes32 agentProfile) public view returns (address) {
+        return _walletAddress(owner, ownerAgentIndex, agentProfile, bytes32(uint256(uint160(baseAsset))));
     }
 }

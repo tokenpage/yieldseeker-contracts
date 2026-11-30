@@ -49,7 +49,9 @@ contract AWKAgentWalletProxy is ERC1967Proxy {
  *      Each agent profile has its own adapter registry. A wallet stores its agent profile at initialization and reads
  *      its registry from adapterRegistry(agentProfile) when it syncs.
  *      Users can create multiple agents with different ownerAgentIndex values
- *      Salt formula: keccak256(abi.encode(owner, ownerAgentIndex))
+ *      Salt formula: keccak256(abi.encode(owner, ownerAgentIndex, agentProfile, extraSalt)), where extraSalt is whatever
+ *      else the platform fixes at creation (YieldSeeker: the base asset), so tokens sent to a wallet's address before it
+ *      exists can only land in a wallet with the profile and base asset they were sent for.
  *
  *      IMPORTANT: This contract is abstract and must be inherited. Subclasses must:
  *      1. Implement a public deployment function (e.g., createAgentWallet)
@@ -63,9 +65,6 @@ abstract contract AWKAgentWalletFactory is AccessControlEnumerable {
 
     AgentWallet internal _agentWalletImplementation;
     mapping(bytes32 agentProfile => AdapterRegistry) internal _agentProfileAdapterRegistryMap;
-
-    /// @notice Mapping of owner => ownerAgentIndex => agent wallet address
-    mapping(address => mapping(uint256 => address)) public userWallets;
 
     event AgentWalletCreated(address indexed wallet, address indexed owner, uint256 indexed ownerAgentIndex);
     event RegistryUpdated(bytes32 indexed agentProfile, address indexed oldRegistry, address indexed newAdapterRegistry);
@@ -156,30 +155,24 @@ abstract contract AWKAgentWalletFactory is AccessControlEnumerable {
     }
 
     /**
-     * @notice Deploy a new wallet proxy, validate preconditions, and register it
+     * @notice Deploy a new wallet proxy and validate preconditions
      * @param owner The owner address for the wallet
      * @param ownerAgentIndex Index of this agent for the owner
      * @param agentProfile The wallet's agent profile, which must have an adapter registry; the caller passes it to initialize()
+     * @param extraSalt Any other creation input the platform binds to the address; the caller passes the same input to initialize()
      * @return ret The deployed wallet proxy
      */
-    function _deployWallet(address owner, uint256 ownerAgentIndex, bytes32 agentProfile) internal returns (AgentWallet ret) {
+    function _deployWallet(address owner, uint256 ownerAgentIndex, bytes32 agentProfile, bytes32 extraSalt) internal returns (AgentWallet ret) {
         if (owner == address(0)) revert AWKErrors.ZeroAddress();
         if (address(_agentWalletImplementation) == address(0)) revert NoAgentWalletImplementationSet();
         if (address(_agentProfileAdapterRegistryMap[agentProfile]) == address(0)) revert UnknownAgentProfile(agentProfile);
-        if (userWallets[owner][ownerAgentIndex] != address(0)) revert AgentAlreadyExists(owner, ownerAgentIndex);
-        bytes32 salt = keccak256(abi.encode(owner, ownerAgentIndex));
-        ret = AgentWallet(payable(new AWKAgentWalletProxy{salt: salt}()));
-        userWallets[owner][ownerAgentIndex] = address(ret);
+        if (_walletAddress(owner, ownerAgentIndex, agentProfile, extraSalt).code.length != 0) revert AgentAlreadyExists(owner, ownerAgentIndex);
+        ret = AgentWallet(payable(new AWKAgentWalletProxy{salt: keccak256(abi.encode(owner, ownerAgentIndex, agentProfile, extraSalt))}()));
     }
 
-    /**
-     * @notice Calculate the counterfactual address of an AgentWallet
-     * @param owner The owner address for the wallet
-     * @param ownerAgentIndex Index of this agent for the owner
-     * @return The predicted wallet address
-     */
-    function getAddress(address owner, uint256 ownerAgentIndex) public view returns (address) {
-        bytes32 salt = keccak256(abi.encode(owner, ownerAgentIndex));
-        return Create2.computeAddress(salt, keccak256(type(AWKAgentWalletProxy).creationCode));
+    /// @notice The address _deployWallet gives these inputs. Only this factory can put code there, so a contract at that
+    ///         address is a wallet this factory created with exactly these inputs.
+    function _walletAddress(address owner, uint256 ownerAgentIndex, bytes32 agentProfile, bytes32 extraSalt) internal view returns (address) {
+        return Create2.computeAddress(keccak256(abi.encode(owner, ownerAgentIndex, agentProfile, extraSalt)), keccak256(type(AWKAgentWalletProxy).creationCode));
     }
 }
