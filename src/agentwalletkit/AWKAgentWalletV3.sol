@@ -23,6 +23,7 @@ import {Initializable} from "@openzeppelin/contracts/proxy/utils/Initializable.s
 import {UUPSUpgradeable} from "@openzeppelin/contracts/proxy/utils/UUPSUpgradeable.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+import {Pausable} from "@openzeppelin/contracts/utils/Pausable.sol";
 import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
 import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 import {MessageHashUtils} from "@openzeppelin/contracts/utils/cryptography/MessageHashUtils.sol";
@@ -104,9 +105,16 @@ abstract contract AWKAgentWalletV3 is BaseAccount, Initializable, UUPSUpgradeabl
     event TargetBlockedSet(address indexed target, bool blocked);
     event SyncedFromFactory(address indexed adapterRegistry);
 
+    /// @dev The owner calling directly, or an owner-signed UserOperation through an EntryPoint. While the registry is
+    ///      paused only the direct call passes: a pause is for a fault in this system, signature validation included,
+    ///      and a direct call from the owner's address depends on none of it.
     modifier onlyOwner() {
         if (_reentrancyGuardEntered()) revert ReentrancyGuardReentrantCall();
-        if (msg.sender != owner() && !isEntryPoint(msg.sender)) revert AWKErrors.Unauthorized(msg.sender);
+        if (msg.sender != owner()) {
+            if (!isEntryPoint(msg.sender)) revert AWKErrors.Unauthorized(msg.sender);
+            AdapterRegistry registry = adapterRegistry();
+            if (address(registry) != address(0) && registry.paused()) revert Pausable.EnforcedPause();
+        }
         _;
     }
 
@@ -354,8 +362,10 @@ abstract contract AWKAgentWalletV3 is BaseAccount, Initializable, UUPSUpgradeabl
         if ($.blockedAdapters[adapter]) revert AdapterIsBlocked(adapter);
         if ($.blockedTargets[target]) revert TargetIsBlocked(target);
 
-        // Then check global registry validation
-        address registeredAdapter = adapterRegistry().getTargetAdapter(target);
+        // Then check global registry validation. A paused registry stops operators and calls through an EntryPoint;
+        // the owner calling directly can still act on their own wallet.
+        AdapterRegistry registry = adapterRegistry();
+        address registeredAdapter = !isEntryPoint(msg.sender) && msg.sender == owner() ? registry.getTargetAdapterIgnoringPause(target) : registry.getTargetAdapter(target);
         if (registeredAdapter == address(0) || registeredAdapter != adapter) revert AWKErrors.AdapterNotRegistered(adapter);
 
         AWKAdapterTarget.set(target);

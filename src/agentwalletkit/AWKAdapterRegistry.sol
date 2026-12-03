@@ -42,12 +42,13 @@ contract AWKAdapterRegistry is AccessControl, Pausable {
         _grantRole(EMERGENCY_ROLE, emergencyAdmin);
     }
 
-    /// @notice Pause all registry lookups (emergency only)
+    /// @notice Stop everything wallets do through this registry, except what an owner does by calling their own wallet
+    ///         directly (emergency only)
     function pause() external onlyRole(EMERGENCY_ROLE) {
         _pause();
     }
 
-    /// @notice Unpause registry lookups (admin only)
+    /// @notice Resume (admin only, so through the timelock)
     function unpause() external onlyRole(DEFAULT_ADMIN_ROLE) {
         _unpause();
     }
@@ -123,9 +124,17 @@ contract AWKAdapterRegistry is AccessControl, Pausable {
      * @notice Get the adapter for a target contract
      * @param target The target contract address
      * @return The adapter address, or address(0) if not registered or adapter is unregistered
-     * @dev Reverts when paused (via whenNotPaused modifier) to ensure clear failure when registry is disabled
+     * @dev Reverts when paused. A pause stops everyone but a wallet's owner calling it directly: wallets use this
+     *      lookup for operators and for calls arriving through an EntryPoint.
      */
     function getTargetAdapter(address target) external view whenNotPaused returns (address) {
+        return getTargetAdapterIgnoringPause(target);
+    }
+
+    /// @notice The same lookup, also while paused: for a wallet's owner calling their wallet directly, and for checks
+    ///         that only ask whether an address is a registered target. Removing a target or unregistering an adapter
+    ///         takes effect here too.
+    function getTargetAdapterIgnoringPause(address target) public view returns (address) {
         (bool exists, address adapter) = _targetToAdapter.tryGet(target);
         return (exists && isRegisteredAdapter[adapter]) ? adapter : address(0);
     }

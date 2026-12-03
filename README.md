@@ -125,7 +125,7 @@ Details and the rules for changing fee logic: [docs/fees.md](docs/fees.md).
 | Agent operator | Create wallets and run adapters, by direct call or by a paymaster-sponsored UserOperation. Cannot withdraw, upgrade or spend the wallet's ETH on gas. |
 | Timelock | Admin of the factory, registries, fee trackers, oracle and sell list. Every change waits 4 days. |
 | Safe | Timelock admin, proposer, canceller and only executor. Its address fixes the factory address. |
-| Emergency role | Pause a registry, remove a target, adapter, price source, sell token or operator. Cannot add or unpause. |
+| Emergency role | Pause a registry (stops everyone but an owner calling their own wallet directly), remove a target, adapter, price source, sell token or operator. Cannot add or unpause. |
 | Anyone | Call `syncFromFactory()` on a wallet. |
 
 The wallet accepts UserOperations from the canonical EntryPoints v0.6, v0.7, v0.8 and v0.9.

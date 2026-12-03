@@ -3,16 +3,24 @@ methods {
     // own registry and calls itself to build call data, and those calls run the real code.
     unresolved external in _._ => DISPATCH [
         AgentWalletHarness.validateSignature(bytes, bytes, bytes, bytes32),
-        AgentWalletHarness.getTargetAdapter(address)
+        AgentWalletHarness.getTargetAdapter(address),
+        AgentWalletHarness.getTargetAdapterIgnoringPause(address),
+        AgentWalletHarness.paused()
     ] default NONDET;
     // Adapter code runs after the checks these rules are about; it may change anything.
     unresolved external in AgentWalletHarness.executeViaAdapter(address, address, bytes) => DISPATCH [
-        AgentWalletHarness.getTargetAdapter(address)
+        AgentWalletHarness.getTargetAdapter(address),
+        AgentWalletHarness.getTargetAdapterIgnoringPause(address),
+        AgentWalletHarness.paused()
     ] default HAVOC_ALL;
     unresolved external in AgentWalletHarness.executeViaAdapterBatch(address[], address[], bytes[]) => DISPATCH [
-        AgentWalletHarness.getTargetAdapter(address)
+        AgentWalletHarness.getTargetAdapter(address),
+        AgentWalletHarness.getTargetAdapterIgnoringPause(address),
+        AgentWalletHarness.paused()
     ] default HAVOC_ALL;
     function _.getTargetAdapter(address) external => DISPATCHER(true);
+    function _.getTargetAdapterIgnoringPause(address) external => DISPATCHER(true);
+    function _.paused() external => DISPATCHER(true);
 }
 
 definition isAdapterSelector(bytes4 selector) returns bool =
