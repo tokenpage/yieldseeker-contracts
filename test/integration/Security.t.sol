@@ -2,7 +2,7 @@ pragma solidity 0.8.38;
 
 import {YieldSeekerAgentWalletV3 as AgentWallet} from "../../src/AgentWalletV3.sol";
 import {AWKAdapterTarget} from "../../src/agentwalletkit/AWKAdapterTarget.sol";
-import {AdapterExecutionFailed} from "../../src/agentwalletkit/AWKAgentWalletV3.sol";
+import {AdapterExecutionFailed, TargetIsBlocked} from "../../src/agentwalletkit/AWKAgentWalletV3.sol";
 import {AWKErrors} from "../../src/agentwalletkit/AWKErrors.sol";
 import {AWKUniswapV3SwapAdapterCore} from "../../src/agentwalletkit/adapters/AWKUniswapV3SwapAdapter.sol";
 import {IntegrationBase} from "./IntegrationBase.t.sol";
@@ -105,6 +105,30 @@ contract SecurityTest is IntegrationBase {
         vm.prank(entryPoint);
         wallet.withdrawAssetToUser(owner, address(usdc), 0);
         assertEq(erc4626Vault.balanceOf(address(wallet)), 10e6);
+    }
+
+    function test_OwnerBlocksSurviveASyncAndAnUnblockOfSomethingElse() public {
+        AgentWallet wallet = _createVaultWallet(owner, 4);
+        _fundWallet(wallet, address(usdc), 100e6);
+        bytes memory depositData = abi.encodeCall(erc4626Adapter.deposit, (10e6));
+        _execute(wallet, address(erc4626Adapter), address(erc4626Vault), depositData);
+
+        vm.startPrank(owner);
+        wallet.setAdapterBlocked(address(aaveV3Adapter), true);
+        wallet.setAdapterBlocked(address(aaveV3Adapter), false);
+        wallet.setTargetBlocked(address(erc4626Vault), true);
+        vm.stopPrank();
+        wallet.syncFromFactory();
+
+        vm.expectRevert(abi.encodeWithSelector(TargetIsBlocked.selector, address(erc4626Vault)));
+        vm.prank(operator);
+        wallet.executeViaAdapter(address(erc4626Adapter), address(erc4626Vault), depositData);
+        assertEq(address(wallet.adapterRegistry()), address(vaultRegistry));
+
+        vm.prank(owner);
+        wallet.setTargetBlocked(address(erc4626Vault), false);
+        _execute(wallet, address(erc4626Adapter), address(erc4626Vault), depositData);
+        assertEq(erc4626Vault.balanceOf(address(wallet)), 20e6);
     }
 
     function test_RemovedTargetStaysBlockedForTheOwnerWhilePaused() public {
