@@ -67,6 +67,14 @@ contract AgentWalletHarness is YieldSeekerAgentWalletV3 {
         return registeredAdapterFor[target];
     }
 
+    function getTargetAdapterIgnoringPause(address target) external view returns (address) {
+        return registeredAdapterFor[target];
+    }
+
+    function paused() external pure returns (bool) {
+        return false;
+    }
+
     function validateSignature(bytes calldata signature, bytes calldata callData, bytes calldata paymasterAndData, bytes32 userOpHash) external view returns (uint256) {
         return _validateUserOpSignature(signature, callData, paymasterAndData, userOpHash);
     }
