@@ -55,6 +55,8 @@ library AgentWalletStorageV3 {
         address owner;
         uint256 ownerAgentIndex;
         AdapterRegistry adapterRegistry;
+        // NOTE(krishan711): packed into the registry's slot, which every adapter call reads anyway, so a wallet whose owner never blocked anything skips both blocklist reads
+        bool hasUsedBlocklists;
         address[] agentOperators;
         mapping(address => bool) isAgentOperator;
         mapping(address => bool) blockedAdapters;
@@ -214,7 +216,9 @@ abstract contract AWKAgentWalletV3 is BaseAccount, Initializable, UUPSUpgradeabl
      * @dev The owner can block an adapter even if it is globally approved
      */
     function setAdapterBlocked(address adapter, bool blocked) external virtual onlyOwner {
-        AgentWalletStorageV3.getLayout().blockedAdapters[adapter] = blocked;
+        AgentWalletStorageV3.Layout storage $ = AgentWalletStorageV3.getLayout();
+        if (blocked) $.hasUsedBlocklists = true;
+        $.blockedAdapters[adapter] = blocked;
         emit AdapterBlockedSet(adapter, blocked);
     }
 
@@ -223,7 +227,9 @@ abstract contract AWKAgentWalletV3 is BaseAccount, Initializable, UUPSUpgradeabl
      * @dev The owner can block a protocol or vault even if it is globally approved, e.g. one risky vault
      */
     function setTargetBlocked(address target, bool blocked) external virtual onlyOwner {
-        AgentWalletStorageV3.getLayout().blockedTargets[target] = blocked;
+        AgentWalletStorageV3.Layout storage $ = AgentWalletStorageV3.getLayout();
+        if (blocked) $.hasUsedBlocklists = true;
+        $.blockedTargets[target] = blocked;
         emit TargetBlockedSet(target, blocked);
     }
 
@@ -359,13 +365,21 @@ abstract contract AWKAgentWalletV3 is BaseAccount, Initializable, UUPSUpgradeabl
         AgentWalletStorageV3.Layout storage $ = AgentWalletStorageV3.getLayout();
 
         // Check user-level blocklists first (owner sovereignty)
-        if ($.blockedAdapters[adapter]) revert AdapterIsBlocked(adapter);
-        if ($.blockedTargets[target]) revert TargetIsBlocked(target);
+        if ($.hasUsedBlocklists) {
+            if ($.blockedAdapters[adapter]) revert AdapterIsBlocked(adapter);
+            if ($.blockedTargets[target]) revert TargetIsBlocked(target);
+        }
 
-        // Then check global registry validation. A paused registry stops operators and calls through an EntryPoint;
-        // the owner calling directly can still act on their own wallet.
+        // Then check global registry validation. The lookup reverts while the registry is paused, which stops operators
+        // and calls through an EntryPoint; only then is the caller checked, so the owner calling directly can still act.
         AdapterRegistry registry = adapterRegistry();
-        address registeredAdapter = !isEntryPoint(msg.sender) && msg.sender == owner() ? registry.getTargetAdapterIgnoringPause(target) : registry.getTargetAdapter(target);
+        address registeredAdapter;
+        try registry.getTargetAdapter(target) returns (address found) {
+            registeredAdapter = found;
+        } catch {
+            if (isEntryPoint(msg.sender) || msg.sender != owner()) revert Pausable.EnforcedPause();
+            registeredAdapter = registry.getTargetAdapterIgnoringPause(target);
+        }
         if (registeredAdapter == address(0) || registeredAdapter != adapter) revert AWKErrors.AdapterNotRegistered(adapter);
 
         AWKAdapterTarget.set(target);
