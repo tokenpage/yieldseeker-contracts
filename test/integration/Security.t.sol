@@ -2,7 +2,7 @@ pragma solidity 0.8.38;
 
 import {YieldSeekerAgentWalletV3 as AgentWallet} from "../../src/AgentWalletV3.sol";
 import {AWKAdapterTarget} from "../../src/agentwalletkit/AWKAdapterTarget.sol";
-import {AdapterExecutionFailed, TargetIsBlocked} from "../../src/agentwalletkit/AWKAgentWalletV3.sol";
+import {AdapterExecutionFailed, AdapterIsBlocked, TargetIsBlocked} from "../../src/agentwalletkit/AWKAgentWalletV3.sol";
 import {AWKErrors} from "../../src/agentwalletkit/AWKErrors.sol";
 import {AWKUniswapV3SwapAdapterCore} from "../../src/agentwalletkit/adapters/AWKUniswapV3SwapAdapter.sol";
 import {IntegrationBase} from "./IntegrationBase.t.sol";
@@ -105,6 +105,25 @@ contract SecurityTest is IntegrationBase {
         vm.prank(entryPoint);
         wallet.withdrawAssetToUser(owner, address(usdc), 0);
         assertEq(erc4626Vault.balanceOf(address(wallet)), 10e6);
+    }
+
+    function test_FirstBlockOnAWalletAppliesWhetherItIsATargetOrAnAdapter() public {
+        AgentWallet targetBlocker = _createVaultWallet(owner, 5);
+        AgentWallet adapterBlocker = _createVaultWallet(owner, 6);
+        _fundWallet(targetBlocker, address(usdc), 100e6);
+        _fundWallet(adapterBlocker, address(usdc), 100e6);
+        bytes memory depositData = abi.encodeCall(erc4626Adapter.deposit, (10e6));
+        vm.startPrank(owner);
+        targetBlocker.setTargetBlocked(address(erc4626Vault), true);
+        adapterBlocker.setAdapterBlocked(address(erc4626Adapter), true);
+        vm.stopPrank();
+
+        vm.expectRevert(abi.encodeWithSelector(TargetIsBlocked.selector, address(erc4626Vault)));
+        vm.prank(operator);
+        targetBlocker.executeViaAdapter(address(erc4626Adapter), address(erc4626Vault), depositData);
+        vm.expectRevert(abi.encodeWithSelector(AdapterIsBlocked.selector, address(erc4626Adapter)));
+        vm.prank(operator);
+        adapterBlocker.executeViaAdapter(address(erc4626Adapter), address(erc4626Vault), depositData);
     }
 
     function test_OwnerBlocksSurviveASyncAndAnUnblockOfSomethingElse() public {
