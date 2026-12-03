@@ -23,6 +23,7 @@ import {Initializable} from "@openzeppelin/contracts/proxy/utils/Initializable.s
 import {UUPSUpgradeable} from "@openzeppelin/contracts/proxy/utils/UUPSUpgradeable.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+import {Pausable} from "@openzeppelin/contracts/utils/Pausable.sol";
 import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
 import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 import {MessageHashUtils} from "@openzeppelin/contracts/utils/cryptography/MessageHashUtils.sol";
@@ -54,6 +55,8 @@ library AgentWalletStorageV3 {
         address owner;
         uint256 ownerAgentIndex;
         AdapterRegistry adapterRegistry;
+        // NOTE(krishan711): packed into the registry's slot, which every adapter call reads anyway, so a wallet whose owner never blocked anything skips both blocklist reads
+        bool hasUsedBlocklists;
         address[] agentOperators;
         mapping(address => bool) isAgentOperator;
         mapping(address => bool) blockedAdapters;
@@ -104,9 +107,16 @@ abstract contract AWKAgentWalletV3 is BaseAccount, Initializable, UUPSUpgradeabl
     event TargetBlockedSet(address indexed target, bool blocked);
     event SyncedFromFactory(address indexed adapterRegistry);
 
+    /// @dev The owner calling directly, or an owner-signed UserOperation through an EntryPoint. While the registry is
+    ///      paused only the direct call passes: a pause is for a fault in this system, signature validation included,
+    ///      and a direct call from the owner's address depends on none of it.
     modifier onlyOwner() {
         if (_reentrancyGuardEntered()) revert ReentrancyGuardReentrantCall();
-        if (msg.sender != owner() && !isEntryPoint(msg.sender)) revert AWKErrors.Unauthorized(msg.sender);
+        if (msg.sender != owner()) {
+            if (!isEntryPoint(msg.sender)) revert AWKErrors.Unauthorized(msg.sender);
+            AdapterRegistry registry = adapterRegistry();
+            if (address(registry) != address(0) && registry.paused()) revert Pausable.EnforcedPause();
+        }
         _;
     }
 
@@ -206,7 +216,9 @@ abstract contract AWKAgentWalletV3 is BaseAccount, Initializable, UUPSUpgradeabl
      * @dev The owner can block an adapter even if it is globally approved
      */
     function setAdapterBlocked(address adapter, bool blocked) external virtual onlyOwner {
-        AgentWalletStorageV3.getLayout().blockedAdapters[adapter] = blocked;
+        AgentWalletStorageV3.Layout storage $ = AgentWalletStorageV3.getLayout();
+        if (blocked) $.hasUsedBlocklists = true;
+        $.blockedAdapters[adapter] = blocked;
         emit AdapterBlockedSet(adapter, blocked);
     }
 
@@ -215,7 +227,9 @@ abstract contract AWKAgentWalletV3 is BaseAccount, Initializable, UUPSUpgradeabl
      * @dev The owner can block a protocol or vault even if it is globally approved, e.g. one risky vault
      */
     function setTargetBlocked(address target, bool blocked) external virtual onlyOwner {
-        AgentWalletStorageV3.getLayout().blockedTargets[target] = blocked;
+        AgentWalletStorageV3.Layout storage $ = AgentWalletStorageV3.getLayout();
+        if (blocked) $.hasUsedBlocklists = true;
+        $.blockedTargets[target] = blocked;
         emit TargetBlockedSet(target, blocked);
     }
 
@@ -351,11 +365,21 @@ abstract contract AWKAgentWalletV3 is BaseAccount, Initializable, UUPSUpgradeabl
         AgentWalletStorageV3.Layout storage $ = AgentWalletStorageV3.getLayout();
 
         // Check user-level blocklists first (owner sovereignty)
-        if ($.blockedAdapters[adapter]) revert AdapterIsBlocked(adapter);
-        if ($.blockedTargets[target]) revert TargetIsBlocked(target);
+        if ($.hasUsedBlocklists) {
+            if ($.blockedAdapters[adapter]) revert AdapterIsBlocked(adapter);
+            if ($.blockedTargets[target]) revert TargetIsBlocked(target);
+        }
 
-        // Then check global registry validation
-        address registeredAdapter = adapterRegistry().getTargetAdapter(target);
+        // Then check global registry validation. The lookup reverts while the registry is paused, which stops operators
+        // and calls through an EntryPoint; only then is the caller checked, so the owner calling directly can still act.
+        AdapterRegistry registry = adapterRegistry();
+        address registeredAdapter;
+        try registry.getTargetAdapter(target) returns (address found) {
+            registeredAdapter = found;
+        } catch {
+            if (isEntryPoint(msg.sender) || msg.sender != owner()) revert Pausable.EnforcedPause();
+            registeredAdapter = registry.getTargetAdapterIgnoringPause(target);
+        }
         if (registeredAdapter == address(0) || registeredAdapter != adapter) revert AWKErrors.AdapterNotRegistered(adapter);
 
         AWKAdapterTarget.set(target);

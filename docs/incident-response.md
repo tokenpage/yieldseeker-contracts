@@ -5,13 +5,13 @@
 
 Wallets cache operators because ERC-4337 validation does not read the factory. Removing an operator in the factory does not clear each wallet's cache until it syncs.
 
-1. Optionally call `pause()` on `vaultAdapterRegistry` and `borrowAdapterRegistry` with `EMERGENCY_ROLE`. A pause blocks adapter execution through that registry, including owner position exits.
+1. Call `pause()` on `vaultAdapterRegistry` and `borrowAdapterRegistry` with `EMERGENCY_ROLE`, and schedule both `unpause()` operations on the timelock at once so the 4-day delay starts. A pause stops operators and every call through an EntryPoint on that registry's wallets; an owner calling their wallet directly can still exit positions and withdraw.
 2. Call `factory.removeAgentOperator(operator)` with `EMERGENCY_ROLE`. The removal is immediate. Only the timelock admin can add operators.
 3. Call `syncFromFactory()` on every V3 wallet. Any account can do this. Check `isAgentOperator(operator)` on each wallet after sync.
 4. If either registry was paused, schedule `unpause()` directly on the timelock and execute it after the delay. `Deploy.s.sol` and `Configure.s.sol` can't do it: they read the registry, so they revert while it is paused.
 5. Before rerunning `Deploy.s.sol`, set `SERVER_ADDRESS` to the operator that should remain: a rerun grants `SERVER_ADDRESS` again if it is missing. Cancel any scheduled batch that would re-grant a revoked operator.
 
-V2 wallets use the V2 factory and registry. Pause `agentWalletV2AdapterRegistry`, revoke the operator through the timelock, have owners or operators sync the affected wallets, then unpause through the timelock. `Configure.s.sol` reverts until the V2 registry is unpaused.
+V2 wallets use the V2 factory and registry. Pause `agentWalletV2AdapterRegistry`, revoke the operator through the timelock, have owners or operators sync the affected wallets, then unpause through the timelock. A V2 pause also blocks owners' adapter calls. `Configure.s.sol` reverts until the V2 registry is unpaused.
 
 ## Compromised deployer key
 
@@ -24,13 +24,13 @@ The deployer key is a timelock proposer and canceller and an emergency admin of 
    - If step 2 cancelled the `Deploy.s.sol` or `Configure.s.sol` batch before it ran, everything in it is gone, not just the krishan711.eth grants: profile wiring, fee modules and plans, adapters, targets, price sources and markets. A cancelled Deploy batch also leaves a Configure batch scheduled behind it unable to run. Have the Safe grant a new deployer key `PROPOSER_ROLE` and `CANCELLER_ROLE`, then, once no registry is paused, rerun `Deploy.s.sol` with that key and `Configure.s.sol` with the new Deploy batch's ID as predecessor (or without one once that batch has run).
    - If the factory handover hasn't run yet, `check-timelock.sh` leaves it out of the bundle with a warning once the key is no longer a timelock proposer, and leaves out ready operations that call the factory. Have the Safe send the calls `factory-handover.sh <factory> <safe> <timelock> <new emergency admin> <server> <rpc>` prints first.
    - `Deploy.s.sol` makes the deployer an emergency admin of anything it deploys later, so rotate the deployer key too.
-5. Until that batch runs, the key can still pause the registries, remove operators, targets and adapters, remove price sources and, if it holds the role on the sell list, remove sell tokens. Owner position exits stay frozen while a registry is paused, until the step 3 operation is ready.
+5. Until that batch runs, the key can still pause the registries, remove operators, targets and adapters, remove price sources and, if it holds the role on the sell list, remove sell tokens. While a V3 registry is paused, automation is stopped and owners can only act by calling their wallet directly, until the step 3 operation is ready; V2 owner position exits stay frozen.
 6. Restore anything the key removed with calls scheduled directly on the timelock, in or after the step 4 batch so that the key can't undo them: `grantRole(AGENT_OPERATOR_ROLE, operator)` on the factory and then `syncFromFactory()` on every wallet, `registerAdapter`, `setTargetAdapter`, `setSource`, `addSellableTokens`. `Deploy.s.sol` and `Configure.s.sol` revert while a registry is paused.
 
 ## Other compromised keys
 
-- The old deployer `0xF8CBf6437d2473eC59885299Af38D9A13cE97ecA` holds no timelock roles. It still holds `EMERGENCY_ROLE` on the sell list and the V2 vault registry, alongside krishan711.eth once the `Deploy.s.sol` batch has run. If it is compromised, revoke its role on those two contracts in one batch and follow steps 3, 5 and 6 of [Compromised deployer key](#compromised-deployer-key).
-- If the krishan711.eth key is compromised, schedule a batch that revokes its `EMERGENCY_ROLE` on the factory, both V3 registries, the price oracle, the sell list and the V2 vault registry, and follow steps 3, 5 and 6 of [Compromised deployer key](#compromised-deployer-key). Before the next `Deploy.s.sol` run, remove or replace `KRISHAN711_ETH` in `Deploy.s.sol`: a rerun grants it again whenever it is missing.
+- The old deployer `0xF8CBf6437d2473eC59885299Af38D9A13cE97ecA` holds no timelock roles and none on V3. It still holds `EMERGENCY_ROLE` on the V2 sell list (`agentWalletV2SwapSellPolicy`) and the V2 vault registry until the Safe executes the revocation batch `0xb18eacf8…d78d`, scheduled on 2026-11-04. If it is compromised before then, execute that batch and follow steps 3, 5 and 6 of [Compromised deployer key](#compromised-deployer-key).
+- If the krishan711.eth key is compromised, schedule a batch that revokes its `EMERGENCY_ROLE` on the factory, both V3 registries, the price oracle, the sell list, the V2 sell list and the V2 vault registry, and follow steps 3, 5 and 6 of [Compromised deployer key](#compromised-deployer-key). Before the next `Deploy.s.sol` run, remove or replace `KRISHAN711_ETH` in `Deploy.s.sol`: a rerun grants it again whenever it is missing.
 
 ## Emergency target removal and recovery
 

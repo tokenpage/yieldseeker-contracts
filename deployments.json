@@ -13,6 +13,6 @@
   "agentWalletV2Implementation": "0x613Db9c924ADB7A7A90c11b02Cce20c913E3Fe50",
   "agentWalletV2MerklAdapter": "0xdA7ac043A74F1f96DA01b073743448b6bA2bfC0C",
   "agentWalletV2MoonwellRewardAdapter": "0x4367677bd9466bdbb64e4Af7911D63344EAa8EEe",
-  "agentWalletV2UniswapV3SwapAdapter": "0x4AD957983F4A419f847664722870F4033C840b58",
-  "swapSellPolicy": "0x1CE58b462284b2EE8084eF36030Fe03aE89cF3EC"
+  "agentWalletV2SwapSellPolicy": "0x1CE58b462284b2EE8084eF36030Fe03aE89cF3EC",
+  "agentWalletV2UniswapV3SwapAdapter": "0x4AD957983F4A419f847664722870F4033C840b58"
 }

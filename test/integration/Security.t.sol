@@ -2,8 +2,9 @@ pragma solidity 0.8.38;
 
 import {YieldSeekerAgentWalletV3 as AgentWallet} from "../../src/AgentWalletV3.sol";
 import {AWKAdapterTarget} from "../../src/agentwalletkit/AWKAdapterTarget.sol";
-import {AdapterExecutionFailed} from "../../src/agentwalletkit/AWKAgentWalletV3.sol";
+import {AdapterExecutionFailed, AdapterIsBlocked, TargetIsBlocked} from "../../src/agentwalletkit/AWKAgentWalletV3.sol";
 import {AWKErrors} from "../../src/agentwalletkit/AWKErrors.sol";
+import {AWKUniswapV3SwapAdapterCore} from "../../src/agentwalletkit/adapters/AWKUniswapV3SwapAdapter.sol";
 import {IntegrationBase} from "./IntegrationBase.t.sol";
 import {Pausable} from "@openzeppelin/contracts/utils/Pausable.sol";
 import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
@@ -65,21 +66,118 @@ contract SecurityTest is IntegrationBase {
         assertEq(erc4626Vault.balanceOf(address(wallet)), 50e6);
     }
 
-    function test_RegistryPauseBlocksExecutionUntilUnpaused() public {
+    function test_RegistryPauseStopsEveryoneButTheOwnerCallingDirectlyUntilUnpaused() public {
         AgentWallet wallet = _createVaultWallet(owner, 1);
+        address entryPoint = address(wallet.entryPoint());
         _fundWallet(wallet, address(usdc), 100e6);
-        bytes memory depositData = abi.encodeCall(erc4626Adapter.deposit, (50e6));
+        _execute(wallet, address(erc4626Adapter), address(erc4626Vault), abi.encodeCall(erc4626Adapter.deposit, (50e6)));
+        bytes memory depositData = abi.encodeCall(erc4626Adapter.deposit, (10e6));
 
         vaultRegistry.pause();
         vm.expectRevert(Pausable.EnforcedPause.selector);
         vm.prank(operator);
         wallet.executeViaAdapter(address(erc4626Adapter), address(erc4626Vault), depositData);
-        assertEq(usdc.balanceOf(address(wallet)), 100e6);
+        vm.expectRevert(Pausable.EnforcedPause.selector);
+        vm.prank(entryPoint);
+        wallet.executeViaAdapter(address(erc4626Adapter), address(erc4626Vault), depositData);
+        vm.expectRevert(Pausable.EnforcedPause.selector);
+        vm.prank(entryPoint);
+        wallet.withdrawAssetToUser(owner, address(usdc), 1e6);
+        vm.expectRevert(Pausable.EnforcedPause.selector);
+        vm.prank(entryPoint);
+        wallet.setTargetBlocked(address(erc4626Vault), true);
+        vm.expectRevert(Pausable.EnforcedPause.selector);
+        vm.prank(entryPoint);
+        wallet.upgradeToLatest();
+        assertEq(usdc.balanceOf(address(wallet)), 50e6);
+        assertEq(erc4626Vault.balanceOf(address(wallet)), 50e6);
+
+        vm.startPrank(owner);
+        wallet.executeViaAdapter(address(erc4626Adapter), address(erc4626Vault), abi.encodeCall(erc4626Adapter.withdraw, (erc4626Vault.balanceOf(address(wallet)))));
+        wallet.withdrawAllAssetToUser(owner, address(usdc));
+        vm.stopPrank();
         assertEq(erc4626Vault.balanceOf(address(wallet)), 0);
+        assertEq(usdc.balanceOf(owner), 100e6);
 
         vaultRegistry.unpause();
+        _fundWallet(wallet, address(usdc), 10e6);
         _execute(wallet, address(erc4626Adapter), address(erc4626Vault), depositData);
-        assertEq(erc4626Vault.balanceOf(address(wallet)), 50e6);
+        vm.prank(entryPoint);
+        wallet.withdrawAssetToUser(owner, address(usdc), 0);
+        assertEq(erc4626Vault.balanceOf(address(wallet)), 10e6);
+    }
+
+    function test_FirstBlockOnAWalletAppliesWhetherItIsATargetOrAnAdapter() public {
+        AgentWallet targetBlocker = _createVaultWallet(owner, 5);
+        AgentWallet adapterBlocker = _createVaultWallet(owner, 6);
+        _fundWallet(targetBlocker, address(usdc), 100e6);
+        _fundWallet(adapterBlocker, address(usdc), 100e6);
+        bytes memory depositData = abi.encodeCall(erc4626Adapter.deposit, (10e6));
+        vm.startPrank(owner);
+        targetBlocker.setTargetBlocked(address(erc4626Vault), true);
+        adapterBlocker.setAdapterBlocked(address(erc4626Adapter), true);
+        vm.stopPrank();
+
+        vm.expectRevert(abi.encodeWithSelector(TargetIsBlocked.selector, address(erc4626Vault)));
+        vm.prank(operator);
+        targetBlocker.executeViaAdapter(address(erc4626Adapter), address(erc4626Vault), depositData);
+        vm.expectRevert(abi.encodeWithSelector(AdapterIsBlocked.selector, address(erc4626Adapter)));
+        vm.prank(operator);
+        adapterBlocker.executeViaAdapter(address(erc4626Adapter), address(erc4626Vault), depositData);
+    }
+
+    function test_OwnerBlocksSurviveASyncAndAnUnblockOfSomethingElse() public {
+        AgentWallet wallet = _createVaultWallet(owner, 4);
+        _fundWallet(wallet, address(usdc), 100e6);
+        bytes memory depositData = abi.encodeCall(erc4626Adapter.deposit, (10e6));
+        _execute(wallet, address(erc4626Adapter), address(erc4626Vault), depositData);
+
+        vm.startPrank(owner);
+        wallet.setAdapterBlocked(address(aaveV3Adapter), true);
+        wallet.setAdapterBlocked(address(aaveV3Adapter), false);
+        wallet.setTargetBlocked(address(erc4626Vault), true);
+        vm.stopPrank();
+        wallet.syncFromFactory();
+
+        vm.expectRevert(abi.encodeWithSelector(TargetIsBlocked.selector, address(erc4626Vault)));
+        vm.prank(operator);
+        wallet.executeViaAdapter(address(erc4626Adapter), address(erc4626Vault), depositData);
+        assertEq(address(wallet.adapterRegistry()), address(vaultRegistry));
+
+        vm.prank(owner);
+        wallet.setTargetBlocked(address(erc4626Vault), false);
+        _execute(wallet, address(erc4626Adapter), address(erc4626Vault), depositData);
+        assertEq(erc4626Vault.balanceOf(address(wallet)), 20e6);
+    }
+
+    function test_RemovedTargetStaysBlockedForTheOwnerWhilePaused() public {
+        AgentWallet wallet = _createVaultWallet(owner, 2);
+        _fundWallet(wallet, address(usdc), 100e6);
+        vaultRegistry.pause();
+        vaultRegistry.removeTarget(address(erc4626Vault));
+
+        vm.expectRevert(abi.encodeWithSelector(AWKErrors.AdapterNotRegistered.selector, address(erc4626Adapter)));
+        vm.prank(owner);
+        wallet.executeViaAdapter(address(erc4626Adapter), address(erc4626Vault), abi.encodeCall(erc4626Adapter.deposit, (50e6)));
+    }
+
+    function test_OwnerSellsARewardWhilePaused() public {
+        AgentWallet wallet = _createVaultWallet(owner, 3);
+        _fundWallet(wallet, address(rewardToken), 10e18);
+        AWKUniswapV3SwapAdapterCore.SwapRoute memory route = AWKUniswapV3SwapAdapterCore.SwapRoute({path: new address[](2), fees: new uint24[](1)});
+        route.path[0] = address(rewardToken);
+        route.path[1] = address(usdc);
+        route.fees[0] = 3000;
+        bytes memory swap = abi.encodeCall(uniswapV3SwapAdapter.swap, (address(rewardToken), address(usdc), route, 10e18, 9e6, block.timestamp));
+        vaultRegistry.pause();
+
+        vm.expectRevert(Pausable.EnforcedPause.selector);
+        vm.prank(operator);
+        wallet.executeViaAdapter(address(uniswapV3SwapAdapter), address(uniswapV3Router), swap);
+        vm.prank(owner);
+        wallet.executeViaAdapter(address(uniswapV3SwapAdapter), address(uniswapV3Router), swap);
+        assertEq(rewardToken.balanceOf(address(wallet)), 0);
+        assertGt(usdc.balanceOf(address(wallet)), 0);
     }
 
     function test_RemovingTargetPreventsExecutionAfterAdapterReregistration() public {

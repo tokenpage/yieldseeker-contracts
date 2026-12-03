@@ -78,7 +78,7 @@ Every protocol adapter is built the same way:
 | `FeeActions` | `src/fees/FeeActions.sol` | Action IDs and data structs shared by adapters and modules. |
 | `YieldSeekerVaultSwapPolicy` | `src/swaps/VaultSwapPolicy.sol` | Allows selling listed reward tokens for the base asset. |
 | `YieldSeekerBorrowSwapPolicy` | `src/swaps/BorrowSwapPolicy.sol` | Also allows buying a borrowed token with the base asset, above an oracle price floor. |
-| `YieldSeekerSwapSellPolicy` | `src/adapters/SwapSellPolicy.sol` | The list of sellable tokens, shared by both policies. |
+| `YieldSeekerSwapSellPolicy` | `src/adapters/SwapSellPolicy.sol` | The list of sellable tokens, shared by both policies. V2 keeps its own older list. |
 
 ### Adapters
 
@@ -125,7 +125,7 @@ Details and the rules for changing fee logic: [docs/fees.md](docs/fees.md).
 | Agent operator | Create wallets and run adapters, by direct call or by a paymaster-sponsored UserOperation. Cannot withdraw, upgrade or spend the wallet's ETH on gas. |
 | Timelock | Admin of the factory, registries, fee trackers, oracle and sell list. Every change waits 4 days. |
 | Safe | Timelock admin, proposer, canceller and only executor. Its address fixes the factory address. |
-| Emergency role | Pause a registry, remove a target, adapter, price source, sell token or operator. Cannot add or unpause. |
+| Emergency role | Pause a registry (stops everyone but an owner calling their own wallet directly), remove a target, adapter, price source, sell token or operator. Cannot add or unpause. |
 | Anyone | Call `syncFromFactory()` on a wallet. |
 
 The wallet accepts UserOperations from the canonical EntryPoints v0.6, v0.7, v0.8 and v0.9.
@@ -172,7 +172,7 @@ Foundry is required. Everything runs locally.
 - **When to run what:** `make test` on every change; the deep run and the proofs before a deploy or an audit. Mutation runs are pre-audit measurements.
 - **Tested properties:** `test/PROPERTIES.md` lists each promise the contracts make and the tests and proofs that check it.
 - **Storage:** wallet state uses fixed `keccak256(namespace)` slots, not the ERC-7201 formula. `test_StorageSlotsStayFixedForUpgrades` pins them; keep them when changing storage.
-- **Factory bytecode:** wallet addresses depend on it. See [Same wallet address on every chain](docs/deployment.md#same-wallet-address-on-every-chain) before touching `AgentWalletFactory.sol` or `AWKAgentWalletFactory.sol`.
+- **Factory bytecode:** wallet addresses depend on it. See [Same factory address on every chain](docs/deployment.md#same-factory-address-on-every-chain) before touching `AgentWalletFactory.sol` or `AWKAgentWalletFactory.sol`.
 
 ### Toolchain and dependencies
 

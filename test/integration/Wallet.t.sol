@@ -34,6 +34,12 @@ contract RevertingFeeQueriesModule is IYieldSeekerFeeModule {
     address public immutable override FEE_TRACKER;
     bytes32 public immutable override FEE_TYPE;
 
+    /// @dev Names whatever module is plugged in now, so the tracker accepts this one as its replacement
+    function REPLACES() external view returns (address) {
+        (, bytes memory current) = FEE_TRACKER.staticcall(abi.encodeWithSignature("feeModules(bytes32)", FEE_TYPE));
+        return abi.decode(current, (address));
+    }
+
     constructor(address feeTracker_, bytes32 feeType_) {
         FEE_TRACKER = feeTracker_;
         FEE_TYPE = feeType_;
@@ -59,6 +65,12 @@ contract RevertingFeeQueriesModule is IYieldSeekerFeeModule {
 contract GasBurningFeeQueriesModule is IYieldSeekerFeeModule {
     address public immutable override FEE_TRACKER;
     bytes32 public immutable override FEE_TYPE;
+
+    /// @dev Names whatever module is plugged in now, so the tracker accepts this one as its replacement
+    function REPLACES() external view returns (address) {
+        (, bytes memory current) = FEE_TRACKER.staticcall(abi.encodeWithSignature("feeModules(bytes32)", FEE_TYPE));
+        return abi.decode(current, (address));
+    }
 
     constructor(address feeTracker_, bytes32 feeType_) {
         FEE_TRACKER = feeTracker_;
@@ -87,6 +99,12 @@ contract GasBurningFeeQueriesModule is IYieldSeekerFeeModule {
 contract FeeActionFailureModule is IYieldSeekerFeeModule {
     address public immutable override FEE_TRACKER;
     bytes32 public immutable override FEE_TYPE;
+
+    /// @dev Names whatever module is plugged in now, so the tracker accepts this one as its replacement
+    function REPLACES() external view returns (address) {
+        (, bytes memory current) = FEE_TRACKER.staticcall(abi.encodeWithSignature("feeModules(bytes32)", FEE_TYPE));
+        return abi.decode(current, (address));
+    }
     bool private immutable _burnsGas;
 
     constructor(address feeTracker_, bytes32 feeType_, bool burnsGas_) {

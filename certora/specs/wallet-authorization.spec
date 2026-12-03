@@ -5,10 +5,14 @@ methods {
     // Adapter code is unconstrained: the wallet delegatecalls it with arbitrary call data, which the Prover can't
     // resolve and so treats as able to change anything. onlyExecutors protects the only calls into it.
     unresolved external in AgentWalletHarness.executeViaAdapter(address, address, bytes) => DISPATCH [
-        AgentWalletHarness.getTargetAdapter(address)
+        AgentWalletHarness.getTargetAdapter(address),
+        AgentWalletHarness.getTargetAdapterIgnoringPause(address),
+        AgentWalletHarness.paused()
     ] default HAVOC_ALL;
     unresolved external in AgentWalletHarness.executeViaAdapterBatch(address[], address[], bytes[]) => DISPATCH [
-        AgentWalletHarness.getTargetAdapter(address)
+        AgentWalletHarness.getTargetAdapter(address),
+        AgentWalletHarness.getTargetAdapterIgnoringPause(address),
+        AgentWalletHarness.paused()
     ] default HAVOC_ALL;
     function MockBaseAsset.balanceOf(address) external returns (uint256) envfree;
 }

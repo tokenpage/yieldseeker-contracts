@@ -59,6 +59,11 @@ contract YieldSeekerYieldFeeModule is IYieldSeekerFeeModule {
         MAX_FEE_RATE_BPS = maxFeeRateBps;
     }
 
+    /// @dev This module starts empty, so it can only be a fee type's first module
+    function REPLACES() external view virtual returns (address) {
+        return address(0);
+    }
+
     function onAction(address wallet, bytes32 action, bytes calldata data, uint256 maxPayment) external returns (uint256 payment) {
         if (msg.sender != FEE_TRACKER) revert AWKErrors.Unauthorized(msg.sender);
         uint256 yield;
