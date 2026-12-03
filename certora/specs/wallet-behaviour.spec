@@ -75,6 +75,8 @@ rule adaptersRunOnlyWhenRegisteredUnblockedAndCalledByAnExecutor(env e, address 
     require currentContract.adapterRegistry(e) == currentContract;
     bool registered = adapter != 0 && currentContract.registeredAdapterFor(e, target) == adapter;
     bool unblocked = !currentContract.isAdapterBlocked(e, adapter) && !currentContract.isTargetBlocked(e, target);
+    // A wallet with a block set has its blocklist flag set (blockingSetsTheBlocklistFlag, blocklistFlagIsNeverCleared).
+    require !unblocked => currentContract.hasUsedBlocklists(e);
     bool executor = e.msg.sender == currentContract.owner(e) || currentContract.isEntryPoint(e, e.msg.sender) || currentContract.isAgentOperator(e, e.msg.sender);
 
     currentContract.executeViaAdapter@withrevert(e, adapter, target, data);
@@ -89,6 +91,8 @@ rule adapterBatchesNeedMatchingArraysAndRegisteredUnblockedAdapters(env e, addre
     require adapters.length > 0 && targets.length > 0;
     bool registered = adapters[0] != 0 && currentContract.registeredAdapterFor(e, targets[0]) == adapters[0];
     bool unblocked = !currentContract.isAdapterBlocked(e, adapters[0]) && !currentContract.isTargetBlocked(e, targets[0]);
+    // A wallet with a block set has its blocklist flag set (blockingSetsTheBlocklistFlag, blocklistFlagIsNeverCleared).
+    require !unblocked => currentContract.hasUsedBlocklists(e);
 
     currentContract.executeViaAdapterBatch@withrevert(e, adapters, targets, datas);
 

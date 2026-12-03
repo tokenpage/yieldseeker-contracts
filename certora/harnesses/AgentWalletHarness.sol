@@ -93,6 +93,10 @@ contract AgentWalletHarness is YieldSeekerAgentWalletV3 {
         }
     }
 
+    function hasUsedBlocklists() external view returns (bool) {
+        return AgentWalletStorageV3.getLayout().hasUsedBlocklists;
+    }
+
     function walletInitialized() external view returns (bool) {
         return _getInitializedVersion() != 0;
     }

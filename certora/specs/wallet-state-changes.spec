@@ -36,6 +36,25 @@ definition covered(method f) returns bool =
     f.selector != sig:upgradeToAndCall(address, bytes).selector &&
     f.selector != sig:upgradeToLatest().selector;
 
+// Property 10: adapter calls skip the owner's blocklists until the wallet's blocklist flag is set, so the flag must be
+// set by every block and never cleared.
+rule blockingSetsTheBlocklistFlag(env e, address blockedAddress, bool blockAdapter) {
+    if (blockAdapter) {
+        currentContract.setAdapterBlocked(e, blockedAddress, true);
+    } else {
+        currentContract.setTargetBlocked(e, blockedAddress, true);
+    }
+    assert currentContract.hasUsedBlocklists(e);
+}
+
+rule blocklistFlagIsNeverCleared(method f) filtered { f -> covered(f) } {
+    env e;
+    calldataarg args;
+    require currentContract.hasUsedBlocklists(e);
+    f(e, args);
+    assert currentContract.hasUsedBlocklists(e);
+}
+
 // Property 7, any caller: once initialized, nothing changes the owner.
 rule walletOwnerNeverChanges(method f) filtered { f -> covered(f) } {
     env e;
