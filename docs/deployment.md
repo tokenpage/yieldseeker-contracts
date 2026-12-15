@@ -135,9 +135,9 @@ Price source settings:
 | --- | --- |
 | WETH, cbBTC, cbETH | `3600` seconds |
 | USDC, cbXRP, cbZEC, SOL, cbHYPE, cbDOGE, cbADA | `90000` seconds |
-| Tokenized stocks (MAG7 and SPCXc) | `43200` seconds |
+| Tokenized stocks (MAG7 and SPCXc) | `86400` seconds |
 
-- Tokenized-stock feeds follow 24/5 trading and update on price moves; on Base (November 2026) weekday gaps reached about 7.6 hours and the weekend gap about 53 hours. The 12-hour limit keeps base-asset swaps working on weekdays and stops them over the weekend, when the price is unknown.
+- Tokenized-stock feeds update on a 0.5% move or a 24-hour heartbeat, and publish no heartbeat while the US market is closed. The limit matches the heartbeat: a shorter one rejects answers the feed still stands behind, which blocks collateral sales and so repayment (the AAPL feed had 51 weekday gaps over 12 hours between 5 August and 27 November 2026, the longest 21.7 hours). The weekend gap is about 53 hours, so base-asset swaps still stop over the weekend, when the price is unknown.
 - The cbXRP, cbZEC, SOL, cbHYPE, cbDOGE and cbADA feeds have a 24-hour heartbeat and a 0.5% deviation threshold, like USDC's, so the borrow swap floor can lag the market by up to that threshold. Each uses the proxy that reads the same aggregator as its Morpho market's oracle, so the floor and the market's liquidation price move together.
 - These values are deployment settings, not contract constants; recheck feed behaviour before changing them.
 - Every feed should be USD-denominated: `quote` divides one asset's USD price by the other's. Use the raw aggregator feed rather than a protocol wrapper that can cap an answer or rewrite its timestamp.
