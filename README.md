@@ -78,7 +78,7 @@ Every protocol adapter is built the same way:
 | `FeeActions` | `src/fees/FeeActions.sol` | Action IDs and data structs shared by adapters and modules. |
 | `YieldSeekerVaultSwapPolicy` | `src/swaps/VaultSwapPolicy.sol` | Allows selling listed reward tokens for the base asset. |
 | `YieldSeekerBorrowSwapPolicy` | `src/swaps/BorrowSwapPolicy.sol` | Also allows buying a borrowed token with the base asset, above an oracle price floor. |
-| `YieldSeekerSwapSellPolicy` | `src/adapters/SwapSellPolicy.sol` | The list of sellable tokens, shared by both policies. |
+| `YieldSeekerSwapSellPolicy` | `src/adapters/SwapSellPolicy.sol` | The list of sellable tokens, shared by both policies. V2 keeps its own older list. |
 
 ### Adapters
 

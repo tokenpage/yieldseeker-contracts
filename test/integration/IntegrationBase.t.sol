@@ -177,7 +177,7 @@ abstract contract IntegrationBase is Test {
         priceOracle.setSource(address(weth), IPriceFeed(address(wethPriceFeed)), 1 days);
         priceOracle.setSource(address(rewardToken), IPriceFeed(address(rewardPriceFeed)), 1 days);
         priceOracle.setSource(address(wellToken), IPriceFeed(address(wellPriceFeed)), 1 days);
-        swapSellPolicy = new SwapSellPolicy(admin, admin, false);
+        swapSellPolicy = new SwapSellPolicy(admin, admin);
         swapSellPolicy.addSellableTokens(toArray(address(rewardToken)));
         swapSellPolicy.addSellableTokens(toArray(address(wellToken)));
         vaultSwapPolicy = new YieldSeekerVaultSwapPolicy(swapSellPolicy);

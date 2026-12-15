@@ -162,7 +162,7 @@ contract FactoryTest is IntegrationBase {
         nextVaultTracker.createPlan(YIELD_FEE, abi.encode(YieldSeekerYieldFeeModule.Plan({rateBps: YIELD_FEE_BPS})));
         nextVaultTracker.setWalletFactory(address(factory));
 
-        SwapSellPolicy nextSellPolicy = new SwapSellPolicy(admin, admin, false);
+        SwapSellPolicy nextSellPolicy = new SwapSellPolicy(admin, admin);
         nextSellPolicy.addSellableTokens(toArray(address(rewardToken)));
         YieldSeekerVaultSwapPolicy nextVaultPolicy = new YieldSeekerVaultSwapPolicy(nextSellPolicy);
         factory.setAdapterRegistry(VAULT_AGENT_PROFILE, nextVaultRegistry);

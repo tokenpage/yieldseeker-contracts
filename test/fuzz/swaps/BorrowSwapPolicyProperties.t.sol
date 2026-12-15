@@ -18,8 +18,8 @@ import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {Vm} from "forge-std/Vm.sol";
 
 contract BorrowSwapPolicyProperties is IntegrationBase {
-    function deploySwapSellPolicy(address admin, address emergencyAdmin, bool initialAllowSellingAllTokens) external returns (SwapSellPolicy) {
-        return new SwapSellPolicy(admin, emergencyAdmin, initialAllowSellingAllTokens);
+    function deploySwapSellPolicy(address admin, address emergencyAdmin) external returns (SwapSellPolicy) {
+        return new SwapSellPolicy(admin, emergencyAdmin);
     }
 
     function deployVaultSwapPolicy(IYieldSeekerSwapSellPolicy sellPolicy) external returns (YieldSeekerVaultSwapPolicy) {
@@ -81,7 +81,6 @@ contract BorrowSwapPolicyProperties is IntegrationBase {
         AgentWallet wallet = _createVaultWallet(owner, 12);
         MockERC20WithDecimals unlistedToken = new MockERC20WithDecimals("Unlisted", "NOPE", 18);
         assertFalse(_vaultCallAllowed(vaultSwapPolicy, address(wallet), address(unlistedToken), address(usdc)));
-        swapSellPolicy.setAllowSellingAllTokens(true);
 
         vaultSwapPolicy.checkSwap(address(wallet), address(rewardToken), address(usdc));
         assertEq(vaultSwapPolicy.checkSwapResult(address(wallet), address(rewardToken), ignoredAmount, address(usdc), ignoredAmount), FeeActions.REWARD_SALE);
@@ -93,9 +92,9 @@ contract BorrowSwapPolicyProperties is IntegrationBase {
 
     function test_ownerAndOperatorInputsRejectInvalidPoliciesAndSellTokens() public {
         vm.expectRevert(AWKErrors.ZeroAddress.selector);
-        this.deploySwapSellPolicy(address(0), address(this), false);
+        this.deploySwapSellPolicy(address(0), address(this));
         vm.expectRevert(AWKErrors.ZeroAddress.selector);
-        this.deploySwapSellPolicy(address(this), address(0), false);
+        this.deploySwapSellPolicy(address(this), address(0));
 
         vm.expectRevert(AWKErrors.ZeroAddress.selector);
         this.deployVaultSwapPolicy(IYieldSeekerSwapSellPolicy(address(0)));
@@ -106,12 +105,10 @@ contract BorrowSwapPolicyProperties is IntegrationBase {
         vm.expectRevert(abi.encodeWithSelector(InvalidSlippage.selector, 10_001));
         this.deployBorrowSwapPolicy(swapSellPolicy, priceOracle, 10_001);
         assertEq(new YieldSeekerBorrowSwapPolicy(swapSellPolicy, priceOracle, 9_999).MAX_SLIPPAGE_BPS(), 9_999);
-        SwapSellPolicy openPolicy = new SwapSellPolicy(address(this), address(this), true);
-        assertTrue(openPolicy.allowSellingAllTokens());
+        SwapSellPolicy openPolicy = new SwapSellPolicy(address(this), address(this));
         address[] memory additionalTokens = new address[](2);
         additionalTokens[0] = address(0xA11);
         additionalTokens[1] = address(0xA12);
-        openPolicy.setAllowSellingAllTokens(false);
         openPolicy.addSellableTokens(additionalTokens);
         assertTrue(openPolicy.isSellableToken(additionalTokens[0]));
         assertTrue(openPolicy.isSellableToken(additionalTokens[1]));
@@ -141,9 +138,6 @@ contract BorrowSwapPolicyProperties is IntegrationBase {
         vm.expectRevert(abi.encodeWithSelector(SellTokenNotAllowed.selector, address(rewardToken)));
         swapSellPolicy.validateSellableToken(address(rewardToken));
 
-        swapSellPolicy.setAllowSellingAllTokens(true);
-        assertTrue(swapSellPolicy.isSellableToken(address(0xBEEF)));
-        swapSellPolicy.setAllowSellingAllTokens(false);
         assertFalse(swapSellPolicy.isSellableToken(address(0xBEEF)));
         tokens = swapSellPolicy.getSellableTokens();
         assertEq(tokens.length, 1);

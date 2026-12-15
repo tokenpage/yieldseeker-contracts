@@ -32,23 +32,15 @@ contract YieldSeekerSwapSellPolicy is AccessControl, IYieldSeekerSwapSellPolicy 
 
     bytes32 public constant EMERGENCY_ROLE = keccak256("EMERGENCY_ROLE");
 
-    bool public allowSellingAllTokens;
     EnumerableSet.AddressSet private sellableTokens;
 
     event SellableTokenAdded(address indexed token);
     event SellableTokenRemoved(address indexed token);
-    event AllowSellingAllTokensSet(bool enabled);
 
-    constructor(address admin, address emergencyAdmin, bool initialAllowSellingAllTokens) {
+    constructor(address admin, address emergencyAdmin) {
         if (admin == address(0) || emergencyAdmin == address(0)) revert AWKErrors.ZeroAddress();
         _grantRole(DEFAULT_ADMIN_ROLE, admin);
         _grantRole(EMERGENCY_ROLE, emergencyAdmin);
-        allowSellingAllTokens = initialAllowSellingAllTokens;
-    }
-
-    function setAllowSellingAllTokens(bool enabled) external onlyRole(DEFAULT_ADMIN_ROLE) {
-        allowSellingAllTokens = enabled;
-        emit AllowSellingAllTokensSet(enabled);
     }
 
     function addSellableTokens(address[] calldata tokens) external onlyRole(DEFAULT_ADMIN_ROLE) {
@@ -63,11 +55,11 @@ contract YieldSeekerSwapSellPolicy is AccessControl, IYieldSeekerSwapSellPolicy 
     }
 
     function isSellableToken(address token) external view returns (bool) {
-        return allowSellingAllTokens || sellableTokens.contains(token);
+        return sellableTokens.contains(token);
     }
 
     function validateSellableToken(address token) external view {
-        if (!allowSellingAllTokens && !sellableTokens.contains(token)) revert SellTokenNotAllowed(token);
+        if (!sellableTokens.contains(token)) revert SellTokenNotAllowed(token);
     }
 
     function getSellableTokens() external view returns (address[] memory) {

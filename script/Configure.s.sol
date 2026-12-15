@@ -109,7 +109,6 @@ contract ConfigureScript is Script {
 
     function _configureSellableTokens() internal {
         SwapSellPolicy sellPolicy = SwapSellPolicy(_deployments.readAddress(".swapSellPolicy"));
-        require(!sellPolicy.allowSellingAllTokens(), "allowSellingAllTokens is on: turn it off, it lets an operator sell any token with no price floor");
         uint256 count = _count(".sellableTokens");
         address[] memory missing = new address[](count);
         uint256 missingCount;

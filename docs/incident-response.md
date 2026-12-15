@@ -29,8 +29,8 @@ The deployer key is a timelock proposer and canceller and an emergency admin of 
 
 ## Other compromised keys
 
-- The old deployer `0xF8CBf6437d2473eC59885299Af38D9A13cE97ecA` holds no timelock roles. It still holds `EMERGENCY_ROLE` on the sell list and the V2 vault registry, alongside krishan711.eth once the `Deploy.s.sol` batch has run. If it is compromised, revoke its role on those two contracts in one batch and follow steps 3, 5 and 6 of [Compromised deployer key](#compromised-deployer-key).
-- If the krishan711.eth key is compromised, schedule a batch that revokes its `EMERGENCY_ROLE` on the factory, both V3 registries, the price oracle, the sell list and the V2 vault registry, and follow steps 3, 5 and 6 of [Compromised deployer key](#compromised-deployer-key). Before the next `Deploy.s.sol` run, remove or replace `KRISHAN711_ETH` in `Deploy.s.sol`: a rerun grants it again whenever it is missing.
+- The old deployer `0xF8CBf6437d2473eC59885299Af38D9A13cE97ecA` holds no timelock roles and none on V3. It still holds `EMERGENCY_ROLE` on the V2 sell list (`agentWalletV2SwapSellPolicy`) and the V2 vault registry until the Safe executes the revocation batch `0xb18eacf8…d78d`, scheduled on 2026-11-04. If it is compromised before then, execute that batch and follow steps 3, 5 and 6 of [Compromised deployer key](#compromised-deployer-key).
+- If the krishan711.eth key is compromised, schedule a batch that revokes its `EMERGENCY_ROLE` on the factory, both V3 registries, the price oracle, the sell list, the V2 sell list and the V2 vault registry, and follow steps 3, 5 and 6 of [Compromised deployer key](#compromised-deployer-key). Before the next `Deploy.s.sol` run, remove or replace `KRISHAN711_ETH` in `Deploy.s.sol`: a rerun grants it again whenever it is missing.
 
 ## Emergency target removal and recovery
 
