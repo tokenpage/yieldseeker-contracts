@@ -96,7 +96,10 @@
     { "label": "gtWETHc", "target": "0x6b13c060F13Af1fdB319F52315BbbF3fb1D88844", "adapter": "erc4626" },
     { "label": "steakUSDC", "target": "0xbeef0e0834849aCC03f0089F01f4F1Eeb06873C9", "adapter": "erc4626" },
     { "label": "yOG-USDC-V2", "target": "0xe7D0DBE3493830e2Ab62619211A2BfF0Fc60dB42", "adapter": "erc4626" },
-    { "label": "KPK_USDC_Yield", "target": "0x392B3CCf36C8adB8094F45573346B457414cD752", "adapter": "erc4626" }
+    { "label": "KPK_USDC_Yield", "target": "0x392B3CCf36C8adB8094F45573346B457414cD752", "adapter": "erc4626" },
+    { "label": "soUSDC", "target": "0xb88A0269C0b7E665F15DE46F634e02cE81E361c9", "adapter": "erc4626" },
+    { "label": "ogUSDCb", "target": "0x8c1e205C408b90A0dDDbD53594049a379557c651", "adapter": "erc4626" },
+    { "label": "armUSDCs", "target": "0x7d2dcd67245eC2b2f214c962e14DeB32a6Ca27Fe", "adapter": "erc4626" }
   ],
   "aaveV3Markets": [
     { "label": "WETH/USDC", "collateral": "0x4200000000000000000000000000000000000006", "debt": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" },
