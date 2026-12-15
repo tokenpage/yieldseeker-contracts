@@ -365,7 +365,7 @@ abstract contract AWKAgentWalletV3 is BaseAccount, Initializable, UUPSUpgradeabl
         AgentWalletStorageV3.Layout storage $ = AgentWalletStorageV3.getLayout();
 
         // Check user-level blocklists first (owner sovereignty)
-        if ($.hasUsedBlocklists) {
+        if ($.hasUsedBlocklists && !_ignoresOwnerBlocklists(data)) {
             if ($.blockedAdapters[adapter]) revert AdapterIsBlocked(adapter);
             if ($.blockedTargets[target]) revert TargetIsBlocked(target);
         }
@@ -387,6 +387,13 @@ abstract contract AWKAgentWalletV3 is BaseAccount, Initializable, UUPSUpgradeabl
         (success, result) = adapter.delegatecall(data);
         if (!success) revert AdapterExecutionFailed(result);
         AWKAdapterTarget.set(address(0));
+    }
+
+    /// @dev Whether an adapter call runs even when the owner has blocked its adapter or target. None does in the kit; a
+    ///      platform overrides this for bookkeeping it must be able to run on every wallet. The registry check still
+    ///      applies.
+    function _ignoresOwnerBlocklists(bytes calldata) internal view virtual returns (bool) {
+        return false;
     }
 
     /**

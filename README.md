@@ -29,7 +29,7 @@ flowchart TD
 ```
 
 1. The owner or an operator calls `executeViaAdapter(adapter, target, data)`, directly or through an ERC-4337 EntryPoint. `data` is a call to one of the adapter's operations, for example `deposit(amount)`.
-2. The wallet checks its own blocklists, then asks its registry whether `target` is mapped to `adapter`.
+2. The wallet checks its own blocklists (a borrow market's `checkpoint` is exempt), then asks its registry whether `target` is mapped to `adapter`.
 3. The wallet records the target and runs `data` on the adapter with `DELEGATECALL`, so the adapter acts as the wallet. The adapter reads the target the wallet recorded.
 4. The adapter validates the inputs, applies the YieldSeeker rules (base asset, swap policy) and calls the protocol.
 5. The adapter reports the action to the fee tracker, and pays any fee due to the fee collector.
