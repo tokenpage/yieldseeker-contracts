@@ -42,7 +42,7 @@ The code has two layers:
 
 | Layer | Folder | What it holds |
 |---|---|---|
-| Agent Wallet Kit (AWK) | `src/agentwalletkit/` | Reusable wallet, factory, registry and protocol adapters. No fees and no YieldSeeker rules. Usable on its own. |
+| Agent Wallet Kit (AWK) | `src/agentwalletkit/` | Reusable wallet, factory, registry and protocol adapters. No fees and no YieldSeeker rules. Usable on its own, but its plain swap adapters put no limit on tokens or price: an operator can swap a wallet's whole balance at any price, so add a rules layer as YieldSeeker does. |
 | YieldSeeker | `src/` | Fee tracking, swap policies, the price oracle, and the rules each adapter applies. |
 
 Every protocol adapter is built the same way:
