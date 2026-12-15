@@ -139,6 +139,17 @@ Price source settings:
 
 - Tokenized-stock feeds follow 24/5 trading and update on price moves; on Base (November 2026) weekday gaps reached about 7.6 hours and the weekend gap about 53 hours. The 12-hour limit keeps base-asset swaps working on weekdays and stops them over the weekend, when the price is unknown.
 - The cbXRP, cbZEC, SOL, cbHYPE, cbDOGE and cbADA feeds have a 24-hour heartbeat and a 0.5% deviation threshold, like USDC's, so the borrow swap floor can lag the market by up to that threshold. Each uses the proxy that reads the same aggregator as its Morpho market's oracle, so the floor and the market's liquidation price move together.
+- Each price source also sets `swapToleranceBps`: how far below the oracle quote a borrow-profile sale of that token may honestly land. It covers the feed's deviation threshold (the answer can lag the market by that much), the fee of the pool the token trades in and some price impact. A pair's allowance is the sum of both tokens' values, and the oracle refuses a value above `MAX_SWAP_TOLERANCE_BPS` (300). A sale below the quote less that allowance reverts with `SwapBelowOraclePrice`. A higher value also lets a compromised operator sell that much further below the quote, so keep each value as low as honest sales allow.
+
+| Asset | Feed deviation | `swapToleranceBps` |
+| --- | --- | --- |
+| USDC | 0.3% | `30` |
+| WETH, cbETH | 0.15% | `55` |
+| cbBTC | 0.3% | `70` |
+| Tokenized stocks, cbZEC, SOL, cbHYPE, cbDOGE, cbADA | 0.5% | `90` |
+| cbXRP | 0.5% | `170` |
+
+  The rule used is the feed's deviation threshold plus 40 bps for pool fee and impact. cbXRP's only deep pool charges 1%, so it gets the threshold plus 120 bps.
 - These values are deployment settings, not contract constants; recheck feed behaviour before changing them.
 - Every feed should be USD-denominated: `quote` divides one asset's USD price by the other's. Use the raw aggregator feed rather than a protocol wrapper that can cap an answer or rewrite its timestamp.
 - The tokenized-stock feeds are the "Coinbase <TICKER>" total-return feeds the Aave V4 spoke oracle uses: they price one token (share price × the token's multiplier), not one share, so never use a plain per-share equity feed for them.

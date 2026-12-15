@@ -60,8 +60,8 @@ contract PriceOracleHalmos {
         HalmosPriceFeed usdFeed = new HalmosPriceFeed(8, 100_000_000);
         token6Decimals = address(new HalmosTokenDecimals(6));
         token18Decimals = address(new HalmosTokenDecimals(18));
-        oracle.setSource(token6Decimals, IPriceFeed(address(usdFeed)), 1 days);
-        oracle.setSource(token18Decimals, IPriceFeed(address(usdFeed)), 1 days);
+        oracle.setSource(token6Decimals, IPriceFeed(address(usdFeed)), 1 days, 50);
+        oracle.setSource(token18Decimals, IPriceFeed(address(usdFeed)), 1 days, 50);
     }
 
     function check_property13_quoteScalesSixDecimalsIntoEighteen(uint8 amount) external view {

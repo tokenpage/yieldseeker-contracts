@@ -43,8 +43,8 @@ contract SwapForkTest is ForkBase {
     function setUp() public override {
         super.setUp();
         oracle = new YieldSeekerPriceOracle(address(this), address(this), IPriceFeed(SEQUENCER_UPTIME_FEED));
-        oracle.setSource(WETH, IPriceFeed(ETH_USD_FEED), 1 hours);
-        oracle.setSource(USDC, IPriceFeed(USDC_USD_FEED), 25 hours);
+        oracle.setSource(WETH, IPriceFeed(ETH_USD_FEED), 1 hours, 50);
+        oracle.setSource(USDC, IPriceFeed(USDC_USD_FEED), 25 hours, 50);
         YieldSeekerSwapSellPolicy sellPolicy = new YieldSeekerSwapSellPolicy(address(this), address(this), false);
         sellPolicy.addSellableTokens(toArray(WETH));
         factory.setSwapPolicy(VAULT_AGENT_PROFILE, new YieldSeekerVaultSwapPolicy(sellPolicy));

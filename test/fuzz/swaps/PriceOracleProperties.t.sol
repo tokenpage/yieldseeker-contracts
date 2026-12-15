@@ -24,8 +24,8 @@ contract PriceOracleProperties is IntegrationBase {
         MockERC20WithDecimals toToken = new MockERC20WithDecimals("To", "TO", toDecimals);
         MockFeePriceFeed fromFeed = new MockFeePriceFeed(8, int256(fromAnswer), block.timestamp);
         MockFeePriceFeed toFeed = new MockFeePriceFeed(8, int256(toAnswer), block.timestamp);
-        priceOracle.setSource(address(fromToken), IPriceFeed(address(fromFeed)), 1 days);
-        priceOracle.setSource(address(toToken), IPriceFeed(address(toFeed)), 1 days);
+        priceOracle.setSource(address(fromToken), IPriceFeed(address(fromFeed)), 1 days, 50);
+        priceOracle.setSource(address(toToken), IPriceFeed(address(toFeed)), 1 days, 50);
 
         uint256 fromPrice = fromAnswer * 1e10;
         uint256 toPrice = toAnswer * 1e10;
@@ -50,8 +50,8 @@ contract PriceOracleProperties is IntegrationBase {
         MockERC20WithDecimals toToken = new MockERC20WithDecimals("To", "TO", 6);
         MockFeePriceFeed fromFeed = new MockFeePriceFeed(8, 2_000e8, now_);
         MockFeePriceFeed toFeed = new MockFeePriceFeed(8, 1e8, now_);
-        priceOracle.setSource(address(fromToken), IPriceFeed(address(fromFeed)), 1 days);
-        priceOracle.setSource(address(toToken), IPriceFeed(address(toFeed)), 1 days);
+        priceOracle.setSource(address(fromToken), IPriceFeed(address(fromFeed)), 1 days, 50);
+        priceOracle.setSource(address(toToken), IPriceFeed(address(toFeed)), 1 days, 50);
 
         fromFeed.setPrice(2_000e8, 1);
         assertEq(fromFeed.updatedAt(), 1);
@@ -86,15 +86,15 @@ contract PriceOracleProperties is IntegrationBase {
         MockERC20WithDecimals token = new MockERC20WithDecimals("Oracle Edge", "EDGE", 18);
         MockFeePriceFeed feed = new MockFeePriceFeed(8, 200e8, block.timestamp);
         vm.expectRevert(AWKErrors.ZeroAddress.selector);
-        priceOracle.setSource(address(0), IPriceFeed(address(feed)), 1 days);
+        priceOracle.setSource(address(0), IPriceFeed(address(feed)), 1 days, 50);
         vm.expectRevert(AWKErrors.ZeroAddress.selector);
-        priceOracle.setSource(address(token), IPriceFeed(address(0)), 1 days);
+        priceOracle.setSource(address(token), IPriceFeed(address(0)), 1 days, 50);
         vm.expectRevert(AWKErrors.ZeroAmount.selector);
-        priceOracle.setSource(address(token), IPriceFeed(address(feed)), 0);
+        priceOracle.setSource(address(token), IPriceFeed(address(feed)), 0, 50);
         vm.expectRevert(abi.encodeWithSelector(NoPriceSource.selector, address(token)));
         priceOracle.getPrice(address(token));
 
-        priceOracle.setSource(address(token), IPriceFeed(address(feed)), 1 days);
+        priceOracle.setSource(address(token), IPriceFeed(address(feed)), 1 days, 50);
         feed.setPrice(0, block.timestamp);
         vm.expectRevert(abi.encodeWithSelector(InvalidPrice.selector, address(token), int256(0)));
         priceOracle.getPrice(address(token));
@@ -114,7 +114,7 @@ contract PriceOracleProperties is IntegrationBase {
 
         vm.expectRevert();
         vm.prank(owner);
-        priceOracle.setSource(address(token), IPriceFeed(address(feed)), 1 days);
+        priceOracle.setSource(address(token), IPriceFeed(address(feed)), 1 days, 50);
         vm.expectRevert();
         vm.prank(owner);
         priceOracle.removeSource(address(token));
