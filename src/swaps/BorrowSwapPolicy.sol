@@ -44,6 +44,10 @@ error SwapAboveDebt(uint256 held, uint256 debt);
  *      registered. The cap is on the balance held after each swap, not on the total bought: agent transfers can move
  *      the token to the owner's other wallets, so an operator can keep converting idle base asset, losing up to
  *      MAX_SLIPPAGE_BPS on each swap. Selling the base asset is a trade (FeeActions.SWAP), not yield.
+ *      The floor is measured from the oracle quote, which crosses two feeds, and each feed can sit its deviation
+ *      threshold away from the market while still valid. So against the market the floor can be MAX_SLIPPAGE_BPS plus
+ *      the deviation thresholds of both the sold and the bought token's feed below it: about 2% with a 1% slippage
+ *      and two 0.5% feeds.
  */
 contract YieldSeekerBorrowSwapPolicy is YieldSeekerVaultSwapPolicy {
     IYieldSeekerPriceOracle public immutable PRICE_ORACLE;
