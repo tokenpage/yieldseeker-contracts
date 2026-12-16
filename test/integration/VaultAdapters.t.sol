@@ -367,6 +367,22 @@ contract VaultAdaptersTest is IntegrationBase {
         assertEq(assetsDeposited, 90e6);
     }
 
+    function testVaultOrPoolThatTakesLessThanApprovedKeepsNoApproval() public {
+        AgentWallet wallet = _createVaultWallet(owner, 60);
+        _fundWallet(wallet, address(usdc), 400e6);
+        erc4626Vault.setDepositTaken(5_000);
+        aaveV3VaultPool.setSupplyTaken(5_000);
+
+        (, uint256 assetsDeposited) = abi.decode(_execute(wallet, address(erc4626Adapter), address(erc4626Vault), abi.encodeCall(erc4626Adapter.deposit, (100e6))), (uint256, uint256));
+        assertEq(assetsDeposited, 50e6);
+        assertEq(usdc.allowance(address(wallet), address(erc4626Vault)), 0);
+
+        (, assetsDeposited) = abi.decode(_execute(wallet, address(aaveV3Adapter), address(aaveV3Vault), abi.encodeCall(aaveV3Adapter.deposit, (100e6))), (uint256, uint256));
+        assertEq(assetsDeposited, 50e6);
+        assertEq(usdc.allowance(address(wallet), address(aaveV3VaultPool)), 0);
+        assertEq(usdc.balanceOf(address(wallet)), 300e6);
+    }
+
     function testCompoundV3DepositThatCreditsNothingReverts() public {
         AgentWallet wallet = _createVaultWallet(owner, 51);
         _fundWallet(wallet, address(usdc), 100e6);

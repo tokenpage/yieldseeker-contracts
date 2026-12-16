@@ -87,6 +87,8 @@ library AgentWalletStorageV3 {
  *      1. Override token withdrawal hooks to enforce policy (see YieldSeekerAgentWalletV3)
  *      2. Add any protocol-specific storage and logic
  *      3. Ensure the paired Factory calls initialize() atomically during deployment
+ *      4. Register swap adapters with their own rules: the kit's plain swap adapters (AWKSwapOperations) let the
+ *         operator swap any token for any other at any price
  */
 abstract contract AWKAgentWalletV3 is BaseAccount, Initializable, UUPSUpgradeable, ReentrancyGuardTransient {
     using ECDSA for bytes32;
