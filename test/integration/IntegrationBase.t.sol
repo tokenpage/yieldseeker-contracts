@@ -43,6 +43,7 @@ abstract contract IntegrationBase is Test {
     bytes32 public constant BORROW_AGENT_PROFILE = keccak256("borrow");
     uint256 public constant YIELD_FEE_BPS = 1000;
     uint256 public constant BORROW_FEE_BPS = 50;
+    // The pair allowance the mock price sources add up to (two tokens at 50 bps each)
     uint256 public constant BORROW_SWAP_MAX_SLIPPAGE_BPS = 100;
 
     address public admin;
@@ -173,15 +174,15 @@ abstract contract IntegrationBase is Test {
         borrowFeeTracker.setWalletFactory(address(factory));
 
         priceOracle = new YieldSeekerPriceOracle(admin, admin, IPriceFeed(address(sequencerFeed)));
-        priceOracle.setSource(address(usdc), IPriceFeed(address(usdcPriceFeed)), 1 days);
-        priceOracle.setSource(address(weth), IPriceFeed(address(wethPriceFeed)), 1 days);
-        priceOracle.setSource(address(rewardToken), IPriceFeed(address(rewardPriceFeed)), 1 days);
-        priceOracle.setSource(address(wellToken), IPriceFeed(address(wellPriceFeed)), 1 days);
+        priceOracle.setSource(address(usdc), IPriceFeed(address(usdcPriceFeed)), 1 days, 50);
+        priceOracle.setSource(address(weth), IPriceFeed(address(wethPriceFeed)), 1 days, 50);
+        priceOracle.setSource(address(rewardToken), IPriceFeed(address(rewardPriceFeed)), 1 days, 50);
+        priceOracle.setSource(address(wellToken), IPriceFeed(address(wellPriceFeed)), 1 days, 50);
         swapSellPolicy = new SwapSellPolicy(admin, admin, false);
         swapSellPolicy.addSellableTokens(toArray(address(rewardToken)));
         swapSellPolicy.addSellableTokens(toArray(address(wellToken)));
         vaultSwapPolicy = new YieldSeekerVaultSwapPolicy(swapSellPolicy);
-        borrowSwapPolicy = new YieldSeekerBorrowSwapPolicy(swapSellPolicy, priceOracle, BORROW_SWAP_MAX_SLIPPAGE_BPS);
+        borrowSwapPolicy = new YieldSeekerBorrowSwapPolicy(swapSellPolicy, priceOracle);
 
         factory.setAdapterRegistry(VAULT_AGENT_PROFILE, vaultRegistry);
         factory.setAdapterRegistry(BORROW_AGENT_PROFILE, borrowRegistry);

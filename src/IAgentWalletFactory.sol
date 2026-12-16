@@ -31,4 +31,7 @@ interface IAgentWalletFactory is IAWKAgentWalletFactory {
 
     /// @notice Get the swap policy of an agent profile
     function swapPolicy(bytes32 agentProfile) external view returns (IYieldSeekerSwapPolicy);
+
+    /// @notice The address of the wallet created with these inputs, whether or not it exists yet
+    function getAddress(address owner, uint256 ownerAgentIndex, address baseAsset, bytes32 agentProfile) external view returns (address);
 }
