@@ -55,6 +55,8 @@ abstract contract AWKAerodromeV2SwapAdapterCore is AWKSwapAdapter {
 
     function _swap(address router, address sellToken, uint256 sellAmount, uint256 minBuyAmount, uint256 deadline, bytes memory encodedRoute) internal virtual override returns (uint256) {
         SwapRoute memory route = abi.decode(encodedRoute, (SwapRoute));
+        // Not reset afterwards: the measured swap reverts unless the wallet spent exactly sellAmount, so the router has
+        // used the whole allowance
         IERC20(sellToken).forceApprove(router, sellAmount);
         IAerodromeV2Router.Route[] memory routes = new IAerodromeV2Router.Route[](route.stables.length);
         for (uint256 i = 0; i < route.stables.length; i++) {
