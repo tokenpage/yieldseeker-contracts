@@ -100,12 +100,13 @@ contract DeployScript is Script {
 
     /// @dev V2-system entries kept in deployments.json as they are; never deployed or configured by this script, except
     ///      for granting the V2 vault registry's EMERGENCY_ROLE to KRISHAN711_ETH
-    string[14] internal LEGACY_KEYS = [
+    string[15] internal LEGACY_KEYS = [
         "agentWalletV1Implementation",
         "agentWalletV2Implementation",
         "agentWalletV2Factory",
         "agentWalletV2FeeTracker",
         "agentWalletV2AdapterRegistry",
+        "agentWalletV2SwapSellPolicy",
         "agentWalletV2Erc4626Adapter",
         "agentWalletV2AaveV3Adapter",
         "agentWalletV2CompoundV3Adapter",
@@ -411,7 +412,7 @@ contract DeployScript is Script {
         }
 
         if (deployments.swapSellPolicy == address(0)) {
-            deployments.swapSellPolicy = deployCreate2(abi.encodePacked(type(SwapSellPolicy).creationCode, abi.encode(deployments.adminTimelock, emergencyAdminAddress, false)));
+            deployments.swapSellPolicy = deployCreate2(abi.encodePacked(type(SwapSellPolicy).creationCode, abi.encode(deployments.adminTimelock, emergencyAdminAddress)));
             console2.log("-> SwapSellPolicy deployed at:", deployments.swapSellPolicy);
         } else {
             console2.log("-> Using existing swapSellPolicy:", deployments.swapSellPolicy);
@@ -676,6 +677,7 @@ contract DeployScript is Script {
         _grantEmergencyRole(deployments.priceOracle);
         _grantEmergencyRole(deployments.swapSellPolicy);
         _grantEmergencyRole(safeReadAddress(deployJson, ".agentWalletV2AdapterRegistry"));
+        _grantEmergencyRole(safeReadAddress(deployJson, ".agentWalletV2SwapSellPolicy"));
         // Execute batch if there are operations
         if (_targets.length > 0) {
             console2.log("-> Executing", _targets.length, "operations in batch...");

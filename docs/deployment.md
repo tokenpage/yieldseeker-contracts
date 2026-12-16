@@ -94,7 +94,7 @@ To deploy on a new chain:
 V2 wallets use `agentWalletV2AdapterRegistry`, V2 adapters and the legacy V2 fee tracker. V3 vault wallets use `vaultAdapterRegistry`, V3 adapters and the V3 vault fee tracker. One registry maps a target to one adapter, so the V2 and V3 vault adapters cannot share a registry. Until all V2 wallets have moved to V3, the two registries must contain the same vault targets, except Moonwell: `mUSDC` and the Moonwell comptroller are mapped in the V2 registry only, because V3 has no Compound V2 or Moonwell adapters.
 
 - `Configure.s.sol` maps every `vaultTargets` entry in both registries, to the V2 and the V3 adapter of its kind, in one timelock batch. The V2-only kinds `compoundV2` and `moonwellReward` are mapped in the V2 registry alone.
-- Both profile policies read the same `swapSellPolicy` sell-token list.
+- Both profile policies read the same `swapSellPolicy` sell-token list. It is V3's own: the V2 swap adapters keep the older list `agentWalletV2SwapSellPolicy` (`0x1CE5…F3EC`), which `Configure.s.sol` no longer changes.
 - Repeat emergency target removals in every registry that maps the target, including the borrow registry.
 - The V3 vault and borrow registries map the agent-transfer adapter to itself as a target. The V2 registry does not.
 
@@ -116,7 +116,7 @@ At launch, schedule it straight after `Deploy.s.sol`, with the Deploy batch's op
 
 Before scheduling, it checks:
 
-- **Sellable tokens:** nonzero, not a target in any registry on-chain or in the config, and `allowSellingAllTokens` off; in the other direction, no new target may be a token that is sellable on-chain. Never set `allowSellingAllTokens`: swap policies reject registry targets, but an allow-all list would let an operator sell any other token a wallet holds with no price floor.
+- **Sellable tokens:** nonzero, not a target in any registry on-chain or in the config, in the other direction, no new target may be a token that is sellable on-chain. The V3 sell list has no allow-all switch: a token is sellable only if it is on the list.
 - **Price sources:** a new or changed feed must be an aggregator proxy (`aggregator()` nonzero) with a positive answer, updated within the last four days (or the source's staleness limit, if longer). Four days covers the longest US market closure, so tokenized-stock feeds pass over a weekend; the oracle enforces each source's own staleness limit on every read. `YieldSeekerPriceOracle` also checks answer validity, timestamp and L2 sequencer status on each read and rejects prices during a sequencer outage and for one hour after recovery.
 - **Vault targets:** the adapter kind is one of `erc4626`, `aaveV3`, `compoundV3`, `merkl`, `uniswapV3`, `aerodromeV2`, `aerodromeCL`, or the V2-only `compoundV2` and `moonwellReward` (mapped in the V2 registry only), and the adapters are registered (or, for the V3 adapter, the predecessor registers it).
 - **Borrow markets:** it builds the canonical market bytes itself and pins the Base Aave V3 pool (eMode `0`), the Aave V4 spoke, and Morpho Blue with its adaptive IRM. It requires:

@@ -243,14 +243,15 @@ contract SwapsTest is IntegrationBase {
         assertEq(weth.balanceOf(address(wallet)), 0);
     }
 
-    function testVaultPolicyRejectsPositionTokensWhenAllTokensAreSellable() public {
+    function testVaultPolicyRejectsPositionTokensEvenOnTheSellList() public {
         AgentWallet wallet = _createVaultWallet(owner, 1);
         uint256 positionAmount = 100e6;
         _fundWallet(wallet, address(usdc), 2 * positionAmount);
         _execute(wallet, address(erc4626Adapter), address(erc4626Vault), abi.encodeCall(erc4626Adapter.deposit, (positionAmount)));
         _execute(wallet, address(aaveV3Adapter), address(aaveV3Vault), abi.encodeCall(aaveV3Adapter.deposit, (positionAmount)));
         _fundWallet(wallet, address(rewardToken), 10e18);
-        swapSellPolicy.setAllowSellingAllTokens(true);
+        swapSellPolicy.addSellableTokens(toArray(address(erc4626Vault)));
+        swapSellPolicy.addSellableTokens(toArray(address(aaveV3Vault)));
 
         AWKUniswapV3SwapAdapterCore.SwapRoute memory shareRoute = _uniswapRoute(address(erc4626Vault), address(usdc));
         bytes memory shareSale = abi.encodeCall(uniswapV3SwapAdapter.swap, (address(erc4626Vault), address(usdc), shareRoute, positionAmount, uint256(1), block.timestamp));
@@ -638,12 +639,12 @@ contract SwapsTest is IntegrationBase {
         assertEq(rewardToken.balanceOf(address(wallet)), 10e18);
     }
 
-    function testBorrowPolicyRejectsSellingCollateralReceiptTokensWhenAllTokensAreSellable() public {
+    function testBorrowPolicyRejectsSellingCollateralReceiptTokensEvenOnTheSellList() public {
         AgentWallet wallet = _createBorrowWallet(owner, 1);
         _borrowWeth(wallet, 1_000e6, 1e18);
         address aToken = aaveV3BorrowAdapter.collateralReceiptToken(aaveV3Market);
         assertEq(IERC20(aToken).balanceOf(address(wallet)), 1_000e6);
-        swapSellPolicy.setAllowSellingAllTokens(true);
+        swapSellPolicy.addSellableTokens(toArray(aToken));
         uniswapV3Router.setBuyAmount(1_000e6);
 
         AWKUniswapV3SwapAdapterCore.SwapRoute memory route = _uniswapRoute(aToken, address(usdc));

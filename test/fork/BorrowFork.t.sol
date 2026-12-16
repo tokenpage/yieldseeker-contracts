@@ -70,7 +70,7 @@ contract BorrowForkTest is ForkBase {
         factory.setFeeTracker(BORROW_AGENT_PROFILE, feeTracker);
         aaveAdapter = new YieldSeekerAaveV3BorrowAdapter();
         morphoAdapter = new YieldSeekerMorphoBlueBorrowAdapter();
-        YieldSeekerSwapSellPolicy rewardSellPolicy = new YieldSeekerSwapSellPolicy(address(this), address(this), false);
+        YieldSeekerSwapSellPolicy rewardSellPolicy = new YieldSeekerSwapSellPolicy(address(this), address(this));
         factory.setSwapPolicy(BORROW_AGENT_PROFILE, new YieldSeekerBorrowSwapPolicy(rewardSellPolicy, oracle));
         swapAdapter = new YieldSeekerUniswapV3SwapAdapter(UNISWAP_V3_ROUTER);
         transferAdapter = new YieldSeekerAgentTransferAdapter();
