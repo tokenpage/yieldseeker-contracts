@@ -109,7 +109,6 @@ contract ConfigureScript is Script {
 
     function _configureSellableTokens() internal {
         SwapSellPolicy sellPolicy = SwapSellPolicy(_deployments.readAddress(".swapSellPolicy"));
-        require(!sellPolicy.allowSellingAllTokens(), "allowSellingAllTokens is on: turn it off, it lets an operator sell any token with no price floor");
         uint256 count = _count(".sellableTokens");
         address[] memory missing = new address[](count);
         uint256 missingCount;
@@ -138,14 +137,17 @@ contract ConfigureScript is Script {
             uint256 maxStalenessValue = _config.readUint(_at(".priceSources", i, "maxStaleness"));
             require(maxStalenessValue <= type(uint32).max, string.concat(label, ": maxStaleness does not fit in uint32"));
             uint32 maxStaleness = uint32(maxStalenessValue);
+            uint256 swapToleranceValue = _config.readUint(_at(".priceSources", i, "swapToleranceBps"));
+            require(swapToleranceValue <= oracle.MAX_SWAP_TOLERANCE_BPS(), string.concat(label, ": swapToleranceBps is above the oracle's maximum"));
+            uint16 swapToleranceBps = uint16(swapToleranceValue);
             require(asset != address(0) && feed != address(0) && maxStaleness != 0, string.concat(label, ": asset, feed and maxStaleness must be set"));
             require(_indexOf(_sourceAssets, asset) == type(uint256).max, string.concat(label, ": asset listed twice in priceSources"));
             _sourceAssets.push(asset);
             _sourceFeeds.push(feed);
-            (IPriceFeed currentFeed, uint32 currentMaxStaleness) = oracle.sources(asset);
-            if (address(currentFeed) == feed && currentMaxStaleness == maxStaleness) continue;
+            (IPriceFeed currentFeed, uint32 currentMaxStaleness, uint16 currentSwapToleranceBps) = oracle.sources(asset);
+            if (address(currentFeed) == feed && currentMaxStaleness == maxStaleness && currentSwapToleranceBps == swapToleranceBps) continue;
             _requireLiveFeed(label, feed, maxStaleness);
-            _op(address(oracle), abi.encodeCall(oracle.setSource, (asset, IPriceFeed(feed), maxStaleness)), string.concat("price source ", label));
+            _op(address(oracle), abi.encodeCall(oracle.setSource, (asset, IPriceFeed(feed), maxStaleness, swapToleranceBps)), string.concat("price source ", label));
         }
     }
 

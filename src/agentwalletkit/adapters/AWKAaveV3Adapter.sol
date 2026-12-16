@@ -49,6 +49,8 @@ abstract contract AWKAaveV3Adapter is AWKBaseVaultAdapter {
         uint256 balanceAfter = IAaveAToken(vault).balanceOf(address(this));
         shares = balanceAfter - balanceBefore;
         assetsDeposited = baseAssetBalanceBefore - IERC20(asset).balanceOf(address(this));
+        // A pool that took less than it was approved for must not keep the rest of the approval
+        if (assetsDeposited != amount) IERC20(asset).forceApprove(pool, 0);
     }
 
     /// @dev The shares parameter is the underlying asset amount, since aTokens rebase 1:1; the result is measured as the
