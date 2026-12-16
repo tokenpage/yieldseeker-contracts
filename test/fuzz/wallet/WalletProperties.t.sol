@@ -219,7 +219,17 @@ contract WalletPropertiesTest is IntegrationBase {
         assertEq(wallet.withdrawableBalance(address(unrelated)), 0);
     }
 
-    function testFuzz_onlyRegisteredUnblockedUnpausedAdapterTargetPairsExecute(address registeredTargetSeed, address candidateTarget, bool useRegisteredAdapter, bool blockAdapter, bool blockTarget, bool pauseRegistry) public {
+    function testFuzz_onlyRegisteredUnblockedUnpausedAdapterTargetPairsExecute(
+        address registeredTargetSeed,
+        address candidateTarget,
+        bool useRegisteredAdapter,
+        bool blockAdapter,
+        bool blockTarget,
+        bool pauseRegistry,
+        uint8 callerSeed
+    )
+        public
+    {
         PairProbeAdapter registeredAdapter = new PairProbeAdapter();
         PairProbeAdapter otherAdapter = new PairProbeAdapter();
         address registeredTarget = _nonzero(registeredTargetSeed);
@@ -239,8 +249,9 @@ contract WalletPropertiesTest is IntegrationBase {
         if (pauseRegistry) vaultRegistry.pause();
 
         bool pairIsRegistered = candidateAdapter == address(registeredAdapter) && candidateTarget == registeredTarget;
-        bool shouldExecute = pairIsRegistered && !blockAdapter && !blockTarget && !pauseRegistry;
-        vm.prank(operator);
+        address caller = [operator, owner, ENTRY_POINT][callerSeed % 3];
+        bool shouldExecute = pairIsRegistered && !blockAdapter && !blockTarget && (!pauseRegistry || caller == owner);
+        vm.prank(caller);
         (bool success,) = address(wallet).call(abi.encodeCall(wallet.executeViaAdapter, (candidateAdapter, candidateTarget, bytes("fuzz"))));
         assertEq(success, shouldExecute);
 

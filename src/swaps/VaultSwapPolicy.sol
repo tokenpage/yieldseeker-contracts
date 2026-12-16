@@ -49,7 +49,7 @@ contract YieldSeekerVaultSwapPolicy is IYieldSeekerSwapPolicy {
     function _checkRewardSale(address wallet, address sellToken, address buyToken) internal view {
         address baseAsset = address(IAgentWallet(wallet).baseAsset());
         if (sellToken == baseAsset || buyToken != baseAsset) revert SwapNotAllowed(sellToken, buyToken);
-        if (AWKAgentWalletV3(payable(wallet)).adapterRegistry().getTargetAdapter(sellToken) != address(0)) revert SwapNotAllowed(sellToken, buyToken);
+        if (AWKAgentWalletV3(payable(wallet)).adapterRegistry().getTargetAdapterIgnoringPause(sellToken) != address(0)) revert SwapNotAllowed(sellToken, buyToken);
         SELL_POLICY.validateSellableToken(sellToken);
     }
 }
