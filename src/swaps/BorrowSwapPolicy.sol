@@ -45,6 +45,9 @@ error SwapAboveDebt(uint256 held, uint256 debt);
  *      the token to the owner's other wallets, so an operator can keep converting idle base asset, losing up to
  *      the pair's swap tolerance on each swap (the price oracle's minimumSwapOutput: the timelock sets a tolerance
  *      per token, and a pair's allowance is their sum). Selling the base asset is a trade (FeeActions.SWAP), not yield.
+ *      The floor is measured from the oracle quote, which crosses two feeds, and each feed can sit its deviation
+ *      threshold away from the market while still valid. So against the market the floor can be the pair's tolerance
+ *      plus the deviation thresholds of both feeds below it.
  */
 contract YieldSeekerBorrowSwapPolicy is YieldSeekerVaultSwapPolicy {
     IYieldSeekerPriceOracle public immutable PRICE_ORACLE;
