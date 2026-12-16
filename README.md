@@ -138,7 +138,7 @@ It **can** still, within the adapters' rules:
 
 - move funds between registered positions and the owner's other wallets;
 - sell reward tokens at a bad price, because reward sales have no price floor;
-- in borrow wallets, lose up to 1% per swap of base asset into a borrowed token, and push a position into liquidation.
+- in borrow wallets, lose up to the pair's swap tolerance (0.85% to 2% at launch) per swap of base asset into a borrowed token, and push a position into liquidation.
 
 Full detail, including every accepted risk: [docs/security.md](docs/security.md). What to do when a key is compromised: [docs/incident-response.md](docs/incident-response.md).
 

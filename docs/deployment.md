@@ -139,6 +139,17 @@ Price source settings:
 
 - Tokenized-stock feeds update on a 0.5% move or a 24-hour heartbeat, and publish no heartbeat while the US market is closed. The limit matches the heartbeat: a shorter one rejects answers the feed still stands behind, which blocks collateral sales and so repayment (the AAPL feed had 51 weekday gaps over 12 hours between 5 August and 27 November 2026, the longest 21.7 hours). The weekend gap is about 53 hours, so base-asset swaps still stop over the weekend, when the price is unknown.
 - The cbXRP, cbZEC, SOL, cbHYPE, cbDOGE and cbADA feeds have a 24-hour heartbeat and a 0.5% deviation threshold, like USDC's, so the borrow swap floor can lag the market by up to that threshold. Each uses the proxy that reads the same aggregator as its Morpho market's oracle, so the floor and the market's liquidation price move together.
+- Each price source also sets `swapToleranceBps`: how far below the oracle quote a borrow-profile sale of that token may honestly land. It covers the feed's deviation threshold (the answer can lag the market by that much), the fee of the pool the token trades in and some price impact. A pair's allowance is the sum of both tokens' values, and the oracle refuses a value above `MAX_SWAP_TOLERANCE_BPS` (300). A sale below the quote less that allowance reverts with `SwapBelowOraclePrice`. A higher value also lets a compromised operator sell that much further below the quote, so keep each value as low as honest sales allow.
+
+| Asset | Feed deviation | `swapToleranceBps` |
+| --- | --- | --- |
+| USDC | 0.3% | `30` |
+| WETH, cbETH | 0.15% | `55` |
+| cbBTC | 0.3% | `70` |
+| Tokenized stocks, cbZEC, SOL, cbHYPE, cbDOGE, cbADA | 0.5% | `90` |
+| cbXRP | 0.5% | `170` |
+
+  The rule used is the feed's deviation threshold plus 40 bps for pool fee and impact. cbXRP's only deep pool charges 1%, so it gets the threshold plus 120 bps.
 - These values are deployment settings, not contract constants; recheck feed behaviour before changing them.
 - Every feed should be USD-denominated: `quote` divides one asset's USD price by the other's. Use the raw aggregator feed rather than a protocol wrapper that can cap an answer or rewrite its timestamp.
 - The tokenized-stock feeds are the "Coinbase <TICKER>" total-return feeds the Aave V4 spoke oracle uses: they price one token (share price × the token's multiplier), not one share, so never use a plain per-share equity feed for them.
@@ -150,7 +161,7 @@ Apply these configuration rules; `Configure.s.sol` enforces the first, second an
 - Register no more than one market per `(pool or spoke, collateral)`. Markets on the same Aave pool or spoke and collateral share one collateral balance and cost basis (`collateralPosition`) but keep separate debt positions, so collateral backing one market's debt could leave through another without that debt being reported, and its borrow fee would go uncharged. Aave V4 markets on the same spoke and debt reserve share one debt position (`debtPosition`); give Aave V4 reserves of the same token the same price source, since a shared debt position is valued at the price of whichever market reports it.
 - Aave V3 uses eMode `0`. `Configure.s.sol` only builds eMode `0` markets, and `YieldSeekerAaveV3BorrowAdapter` reverts with `EModeNotAllowed` if another category reaches it. USDC has LTV 0 on Base, so it can't be Aave V3 collateral there.
 - Do not register a base-asset Aave V3 vault in the borrow registry. It would share the aToken balance with the lending markets on that pool in the same way.
-- Do not configure collateral-to-debt cycles, including opposite pairs or longer loops. Each base-to-borrowed swap can lose up to 1% against the oracle, and a cycle repeats that on every hop. Agent transfers move each hop's output to the wallet that sells it next, so a compromised operator can go round the cycle without limit: about 2% per round trip on an opposite pair, compounding until the wallets on the cycle are drained. The launch config borrows only USDC against non-USDC collateral and forms no cycle.
+- Do not configure collateral-to-debt cycles, including opposite pairs or longer loops. Each base-to-borrowed swap can lose up to the pair's swap tolerance against the oracle, and a cycle repeats that on every hop. Agent transfers move each hop's output to the wallet that sells it next, so a compromised operator can go round the cycle without limit: twice that per round trip on an opposite pair, compounding until the wallets on the cycle are drained. The launch config borrows only USDC against non-USDC collateral and forms no cycle.
 
 Execute the emitted batch from the Safe after the timelock delay (`./script/check-timelock.sh`).
 
