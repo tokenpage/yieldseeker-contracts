@@ -138,7 +138,7 @@ It **can** still, within the adapters' rules:
 
 - move funds between registered positions and the owner's other wallets;
 - sell reward tokens at a bad price, because reward sales have no price floor;
-- in borrow wallets, lose up to 1% per swap of base asset into a borrowed token, and push a position into liquidation.
+- in borrow wallets, lose up to the pair's swap tolerance (0.85% to 2% at launch) per swap of base asset into a borrowed token, and push a position into liquidation.
 
 Full detail, including every accepted risk: [docs/security.md](docs/security.md). What to do when a key is compromised: [docs/incident-response.md](docs/incident-response.md).
 
@@ -172,7 +172,7 @@ Foundry is required. Everything runs locally.
 - **When to run what:** `make test` on every change; the deep run and the proofs before a deploy or an audit. Mutation runs are pre-audit measurements.
 - **Tested properties:** `test/PROPERTIES.md` lists each promise the contracts make and the tests and proofs that check it.
 - **Storage:** wallet state uses fixed `keccak256(namespace)` slots, not the ERC-7201 formula. `test_StorageSlotsStayFixedForUpgrades` pins them; keep them when changing storage.
-- **Factory bytecode:** wallet addresses depend on it. See [Same wallet address on every chain](docs/deployment.md#same-wallet-address-on-every-chain) before touching `AgentWalletFactory.sol` or `AWKAgentWalletFactory.sol`.
+- **Factory bytecode:** wallet addresses depend on it. See [Same factory address on every chain](docs/deployment.md#same-factory-address-on-every-chain) before touching `AgentWalletFactory.sol` or `AWKAgentWalletFactory.sol`.
 
 ### Toolchain and dependencies
 
