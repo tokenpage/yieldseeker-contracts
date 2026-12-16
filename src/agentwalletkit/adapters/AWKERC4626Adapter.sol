@@ -41,6 +41,8 @@ abstract contract AWKERC4626Adapter is AWKBaseVaultAdapter {
         shares = IERC4626(vault).deposit({assets: amount, receiver: address(this)});
         require(shares > 0, "AWKERC4626Adapter: zero shares minted");
         assetsDeposited = baseAssetBalanceBefore - IERC20(asset).balanceOf(address(this));
+        // A vault that took less than it was approved for must not keep the rest of the approval
+        if (assetsDeposited != amount) IERC20(asset).forceApprove(vault, 0);
     }
 
     /// @dev Measured as the change in the wallet's asset balance, not redeem's return value. A redeem that pays nothing
