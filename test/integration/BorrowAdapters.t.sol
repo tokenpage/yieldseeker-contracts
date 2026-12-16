@@ -5,6 +5,7 @@ import {YieldSeekerAgentWalletV3 as AgentWallet} from "../../src/AgentWalletV3.s
 import {EModeNotAllowed, YieldSeekerAaveV3BorrowAdapter} from "../../src/adapters/AaveV3BorrowAdapter.sol";
 import {AssetNotAllowed} from "../../src/adapters/Adapter.sol";
 import {UnusableDebtPrice} from "../../src/adapters/BorrowAdapter.sol";
+import {AdapterIsBlocked} from "../../src/agentwalletkit/AWKAgentWalletV3.sol";
 import {AWKErrors} from "../../src/agentwalletkit/AWKErrors.sol";
 import {MarketTargetMismatch} from "../../src/agentwalletkit/adapters/AWKBorrowAdapter.sol";
 import {IMorphoBlue, MarketParams} from "../../src/agentwalletkit/adapters/AWKMorphoBlueBorrowAdapter.sol";
@@ -412,6 +413,29 @@ contract BorrowAdaptersIntegrationTest is IntegrationBase {
         assertEq(_feesCollected(address(usdc)), expectedBorrowFee);
         assertEq(borrowFeeModule.feesOwed(address(wallet)), 0);
         assertEq(usdc.balanceOf(address(wallet)), COLLATERAL - expectedBorrowFee);
+    }
+
+    function test_OwnerBlockStopsBorrowingButNotTheCheckpoint() public {
+        AgentWallet wallet = _createBorrowWallet(owner, 41);
+        _supplyAndBorrowAaveV3(wallet, COLLATERAL, BORROWED_WETH);
+        address target = aaveV3BorrowAdapter.marketTarget(aaveV3Market);
+        vm.startPrank(owner);
+        wallet.setTargetBlocked(target, true);
+        wallet.setAdapterBlocked(address(aaveV3BorrowAdapter), true);
+        vm.stopPrank();
+        vm.warp(vm.getBlockTimestamp() + YEAR);
+        aaveV3LendingPool.setAssetPrice(address(usdc), 0.5e8);
+
+        vm.expectRevert(abi.encodeWithSelector(AdapterIsBlocked.selector, address(aaveV3BorrowAdapter)));
+        vm.prank(operator);
+        wallet.executeViaAdapter(address(aaveV3BorrowAdapter), target, abi.encodeCall(aaveV3BorrowAdapter.borrow, (aaveV3Market, 1)));
+        vm.expectRevert(abi.encodeWithSelector(AdapterIsBlocked.selector, address(aaveV3BorrowAdapter)));
+        vm.prank(operator);
+        wallet.executeViaAdapter(address(aaveV3BorrowAdapter), target, abi.encodeCall(aaveV3BorrowAdapter.withdrawCollateral, (aaveV3Market, 1)));
+
+        vm.prank(operator);
+        wallet.executeViaAdapter(address(aaveV3BorrowAdapter), target, abi.encodeCall(aaveV3BorrowAdapter.checkpoint, (aaveV3Market)));
+        assertEq(borrowFeeModule.feesOwed(address(wallet)), 20e6);
     }
 
     function test_BorrowFeeChargesInterestOnceCheckpointed() public {
