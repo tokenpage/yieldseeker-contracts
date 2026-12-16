@@ -13,6 +13,12 @@ contract HostileFeeModule is IYieldSeekerFeeModule {
 
     address public immutable override FEE_TRACKER;
     bytes32 public immutable override FEE_TYPE;
+
+    /// @dev Names whatever module is plugged in now, so the tracker accepts this one as its replacement
+    function REPLACES() external view returns (address) {
+        (, bytes memory current) = FEE_TRACKER.staticcall(abi.encodeWithSignature("feeModules(bytes32)", FEE_TYPE));
+        return abi.decode(current, (address));
+    }
     Behavior public immutable behavior;
     uint256 public immutable owed;
 

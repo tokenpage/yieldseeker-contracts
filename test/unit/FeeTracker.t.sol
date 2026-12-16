@@ -10,11 +10,18 @@ import {IYieldSeekerFeeModule} from "../../src/fees/IYieldSeekerFeeModule.sol";
 import {YIELD_FEE, YieldSeekerYieldFeeModule} from "../../src/fees/YieldFeeModule.sol";
 import {MockERC20} from "../mocks/MockERC20.sol";
 import {MockFeeWallet} from "../mocks/MockFeeWallet.sol";
+import {ReplacementBorrowFeeModule} from "../mocks/MockReplacementFeeModules.sol";
 import {Test} from "forge-std/Test.sol";
 
 contract FeeTrackerOverpayingModule is IYieldSeekerFeeModule {
     address public immutable override FEE_TRACKER;
     bytes32 public immutable override FEE_TYPE;
+
+    /// @dev Names whatever module is plugged in now, so the tracker accepts this one as its replacement
+    function REPLACES() external view returns (address) {
+        (, bytes memory current) = FEE_TRACKER.staticcall(abi.encodeWithSignature("feeModules(bytes32)", FEE_TYPE));
+        return abi.decode(current, (address));
+    }
 
     constructor(address tracker, bytes32 feeType) {
         FEE_TRACKER = tracker;
@@ -139,12 +146,21 @@ contract FeeTrackerTest is Test {
         walletPlans[0] = FeePlanChoice({feeType: BORROW_FEE, planId: additionalPlanId});
         tracker.initWalletPlans(address(wallet), walletPlans);
 
-        YieldSeekerBorrowFeeModule replacement = new YieldSeekerBorrowFeeModule(tracker, 750);
+        address original = address(tracker.feeModules(BORROW_FEE));
+        YieldSeekerBorrowFeeModule startsEmpty = new YieldSeekerBorrowFeeModule(tracker, 750);
+        vm.expectRevert(abi.encodeWithSelector(InvalidFeeModule.selector, BORROW_FEE, address(startsEmpty)));
+        tracker.setFeeModule(BORROW_FEE, startsEmpty);
+        ReplacementBorrowFeeModule replacesAnother = new ReplacementBorrowFeeModule(tracker, 750, address(tracker.feeModules(YIELD_FEE)));
+        vm.expectRevert(abi.encodeWithSelector(InvalidFeeModule.selector, BORROW_FEE, address(replacesAnother)));
+        tracker.setFeeModule(BORROW_FEE, replacesAnother);
+        assertEq(address(tracker.feeModules(BORROW_FEE)), original);
+
+        ReplacementBorrowFeeModule replacement = new ReplacementBorrowFeeModule(tracker, 750, original);
         tracker.setFeeModule(BORROW_FEE, replacement);
         uint256 newPlanId = tracker.createPlan(BORROW_FEE, abi.encode(YieldSeekerBorrowFeeModule.Plan({rateBps: 600})));
         assertEq(newPlanId, 2);
 
-        YieldSeekerBorrowFeeModule tooSmall = new YieldSeekerBorrowFeeModule(tracker, 299);
+        ReplacementBorrowFeeModule tooSmall = new ReplacementBorrowFeeModule(tracker, 299, address(replacement));
         vm.expectRevert(abi.encodeWithSelector(InvalidPlan.selector, BORROW_FEE, 0));
         tracker.setFeeModule(BORROW_FEE, tooSmall);
         assertEq(address(tracker.feeModules(BORROW_FEE)), address(replacement));

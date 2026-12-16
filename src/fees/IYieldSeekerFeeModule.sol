@@ -34,6 +34,11 @@ interface IYieldSeekerFeeModule {
     /// @notice The fee type this module is plugged in as (its plans are read under this type)
     function FEE_TYPE() external view returns (bytes32);
 
+    /// @notice The module whose per-wallet state this one imports, or zero if it imports none. The tracker only plugs a
+    ///         module in where that is the fee type's current module, so a module that starts empty can't replace one
+    ///         that holds state.
+    function REPLACES() external view returns (address);
+
     /// @notice Whether `plan` is an ABI-encoded plan this module can charge with (within its fixed maximums)
     function isValidPlan(bytes calldata plan) external view returns (bool);
 
