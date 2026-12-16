@@ -3,7 +3,7 @@ pragma solidity 0.8.38;
 
 import {YieldSeekerAdapterRegistry} from "../../src/AdapterRegistry.sol";
 import {YieldSeekerAgentWalletV3 as AgentWallet} from "../../src/AgentWalletV3.sol";
-import {IYieldSeekerPriceOracle} from "../../src/PriceOracle.sol";
+import {IPriceFeed, YieldSeekerPriceOracle} from "../../src/PriceOracle.sol";
 import {YieldSeekerAerodromeCLSwapAdapter} from "../../src/adapters/AerodromeCLSwapAdapter.sol";
 import {YieldSeekerAerodromeV2SwapAdapter} from "../../src/adapters/AerodromeV2SwapAdapter.sol";
 import {ReceiverIsExecuting} from "../../src/adapters/AgentTransferAdapter.sol";
@@ -779,7 +779,10 @@ contract SwapsTest is IntegrationBase {
         bytes memory result = _execute(wallet, address(uniswapV3SwapAdapter), address(uniswapV3Router), data);
         assertEq(_decodeUint(result), oldMinimum);
 
-        YieldSeekerBorrowSwapPolicy strictPolicy = new YieldSeekerBorrowSwapPolicy(swapSellPolicy, IYieldSeekerPriceOracle(address(priceOracle)), 0);
+        YieldSeekerPriceOracle strictOracle = new YieldSeekerPriceOracle(admin, admin, IPriceFeed(address(sequencerFeed)));
+        strictOracle.setSource(address(usdc), IPriceFeed(address(usdcPriceFeed)), 1 days, 0);
+        strictOracle.setSource(address(weth), IPriceFeed(address(wethPriceFeed)), 1 days, 0);
+        YieldSeekerBorrowSwapPolicy strictPolicy = new YieldSeekerBorrowSwapPolicy(swapSellPolicy, strictOracle);
         factory.setSwapPolicy(BORROW_AGENT_PROFILE, strictPolicy);
         result = _execute(wallet, address(uniswapV3SwapAdapter), address(uniswapV3Router), data);
         assertEq(_decodeUint(result), oldMinimum);
