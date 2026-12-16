@@ -30,6 +30,14 @@ contract AgentTransferSpoofWallet {
     function ownerAgentIndex() external view returns (uint256) {
         return _index;
     }
+
+    function baseAsset() external pure returns (address) {
+        return address(0xA55E7);
+    }
+
+    function agentProfile() external pure returns (bytes32) {
+        return keccak256("vault");
+    }
 }
 
 contract AgentTransfersTest is IntegrationBase {

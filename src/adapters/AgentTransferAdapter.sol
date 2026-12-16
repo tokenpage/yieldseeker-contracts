@@ -18,7 +18,7 @@ pragma solidity 0.8.38;
 
 import {InvalidAsset, YieldSeekerAgentWalletV3} from "../AgentWalletV3.sol";
 import {IAgentWallet} from "../IAgentWallet.sol";
-import {AWKAgentWalletFactory} from "../agentwalletkit/AWKAgentWalletFactory.sol";
+import {IAgentWalletFactory} from "../IAgentWalletFactory.sol";
 import {AWKErrors} from "../agentwalletkit/AWKErrors.sol";
 import {FeeActions} from "../fees/FeeActions.sol";
 import {YieldSeekerAdapter} from "./Adapter.sol";
@@ -33,8 +33,9 @@ error ReceiverIsExecuting(address wallet);
  * @title YieldSeekerAgentTransferAdapter
  * @notice Move a token from this wallet to another agent wallet of the same owner
  * @dev Register this adapter as its own target. Both wallets must be the ones this wallet's factory deployed for the
- *      same owner (userWallets(owner, ownerAgentIndex) points back at them, so a look-alike contract cannot pass), and
- *      the receiver must still be owned by them.
+ *      same owner: each must sit at the address the factory gives its own owner, index, base asset and profile. Only
+ *      the factory can put code at such an address, so a look-alike contract or a wallet of another owner cannot pass.
+ *      The receiver must also still be owned by them.
  *      Both fee trackers must account for the token (so it can always be withdrawn there), and the transfer is
  *      reported first (FeeActions.TRANSFER_OUT) so fees owed are paid before the exact amount leaves.
  *      The receiver must not be mid-execution: an operator able to run code during another wallet's swap (e.g. from a
@@ -51,10 +52,10 @@ contract YieldSeekerAgentTransferAdapter is YieldSeekerAdapter {
         if (amount == 0) revert AWKErrors.ZeroAmount();
         YieldSeekerAgentWalletV3 wallet = YieldSeekerAgentWalletV3(payable(address(this)));
         YieldSeekerAgentWalletV3 receiver = YieldSeekerAgentWalletV3(payable(to));
-        AWKAgentWalletFactory factory = AWKAgentWalletFactory(address(wallet.FACTORY()));
+        IAgentWalletFactory factory = IAgentWalletFactory(address(wallet.FACTORY()));
         address owner = wallet.owner();
-        if (factory.userWallets(owner, wallet.ownerAgentIndex()) != address(this)) revert NotOwnersAgentWallet(address(this));
-        if (factory.userWallets(owner, receiver.ownerAgentIndex()) != to || receiver.owner() != owner) revert NotOwnersAgentWallet(to);
+        if (factory.getAddress(owner, wallet.ownerAgentIndex(), address(wallet.baseAsset()), wallet.agentProfile()) != address(this)) revert NotOwnersAgentWallet(address(this));
+        if (factory.getAddress(owner, receiver.ownerAgentIndex(), address(receiver.baseAsset()), receiver.agentProfile()) != to || receiver.owner() != owner) revert NotOwnersAgentWallet(to);
         if (receiver.isExecuting()) revert ReceiverIsExecuting(to);
         if (!IAgentWallet(to).feeTracker().isAccountedToken(to, token) || !_feeTracker().isAccountedToken(address(this), token)) revert InvalidAsset();
         _reportAction(FeeActions.TRANSFER_OUT, abi.encode(FeeActions.TransferOut({token: token, to: to, amount: amount})));
