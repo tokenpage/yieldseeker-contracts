@@ -438,6 +438,22 @@ contract BorrowAdaptersIntegrationTest is IntegrationBase {
         assertEq(borrowFeeModule.feesOwed(address(wallet)), 20e6);
     }
 
+    function test_ShortCallDataWithACheckpointSelectorInItsPaddingStaysBlocked() public {
+        AgentWallet wallet = _createBorrowWallet(owner, 42);
+        address target = aaveV3BorrowAdapter.marketTarget(aaveV3Market);
+        vm.prank(owner);
+        wallet.setAdapterBlocked(address(aaveV3BorrowAdapter), true);
+        bytes4 checkpointSelector = aaveV3BorrowAdapter.checkpoint.selector;
+
+        for (uint256 length = 0; length < 4; length++) {
+            bytes memory callData = abi.encodePacked(wallet.executeViaAdapter.selector, abi.encode(address(aaveV3BorrowAdapter), target, uint256(96), length), bytes32(checkpointSelector));
+            vm.prank(operator);
+            (bool success, bytes memory result) = address(wallet).call(callData);
+            assertFalse(success);
+            assertEq(result, abi.encodeWithSelector(AdapterIsBlocked.selector, address(aaveV3BorrowAdapter)));
+        }
+    }
+
     function test_BorrowFeeChargesInterestOnceCheckpointed() public {
         AgentWallet wallet = _createBorrowWallet(owner, 12);
         uint256 borrowed = 100e18;
