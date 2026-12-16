@@ -7,7 +7,7 @@ import {IYieldSeekerSwapSellPolicy, SellTokenNotAllowed, YieldSeekerSwapSellPoli
 import {AWKErrors} from "../../../src/agentwalletkit/AWKErrors.sol";
 import {AWKUniswapV3SwapAdapterCore} from "../../../src/agentwalletkit/adapters/AWKUniswapV3SwapAdapter.sol";
 import {FeeActions} from "../../../src/fees/FeeActions.sol";
-import {InvalidSlippage, SwapAboveDebt, SwapBelowOraclePrice, YieldSeekerBorrowSwapPolicy} from "../../../src/swaps/BorrowSwapPolicy.sol";
+import {SwapAboveDebt, SwapBelowOraclePrice, YieldSeekerBorrowSwapPolicy} from "../../../src/swaps/BorrowSwapPolicy.sol";
 import {SwapNotAllowed} from "../../../src/swaps/IYieldSeekerSwapPolicy.sol";
 import {YieldSeekerVaultSwapPolicy} from "../../../src/swaps/VaultSwapPolicy.sol";
 import {toArray} from "../../helpers/Arrays.sol";
@@ -26,8 +26,8 @@ contract BorrowSwapPolicyProperties is IntegrationBase {
         return new YieldSeekerVaultSwapPolicy(sellPolicy);
     }
 
-    function deployBorrowSwapPolicy(IYieldSeekerSwapSellPolicy sellPolicy, IYieldSeekerPriceOracle oracle, uint16 maxSlippageBps) external returns (YieldSeekerBorrowSwapPolicy) {
-        return new YieldSeekerBorrowSwapPolicy(sellPolicy, oracle, maxSlippageBps);
+    function deployBorrowSwapPolicy(IYieldSeekerSwapSellPolicy sellPolicy, IYieldSeekerPriceOracle oracle) external returns (YieldSeekerBorrowSwapPolicy) {
+        return new YieldSeekerBorrowSwapPolicy(sellPolicy, oracle);
     }
 
     function testFuzz_borrowSwapPolicyMatchesOracleAndDebtReferenceModel(uint8 tokenDecimalsSeed, uint256 tokenPriceAnswerSeed, uint256 soldAmountSeed, uint256 debtSeed, uint256 heldSeed, uint256 boughtSeed, uint16 slippageSeed) public {
@@ -38,16 +38,17 @@ contract BorrowSwapPolicyProperties is IntegrationBase {
         uint256 debt = bound(debtSeed, 1, maxTokenAmount);
         uint256 held = bound(heldSeed, 0, maxTokenAmount * 2);
         uint256 bought = bound(boughtSeed, 0, maxTokenAmount * 2);
-        uint256 slippageBps = bound(slippageSeed, 0, 9999);
+        uint256 slippageBps = bound(slippageSeed, 0, 2 * priceOracle.MAX_SWAP_TOLERANCE_BPS());
 
         AgentWallet wallet = _createBorrowWallet(owner, 11);
         MockERC20WithDecimals debtToken = new MockERC20WithDecimals("Borrowed Token", "DEBT", tokenDecimals);
         MockFeePriceFeed debtPriceFeed = new MockFeePriceFeed(8, int256(tokenPriceAnswer), block.timestamp);
-        priceOracle.setSource(address(debtToken), IPriceFeed(address(debtPriceFeed)), 1 days);
+        priceOracle.setSource(address(usdc), IPriceFeed(address(usdcPriceFeed)), 1 days, uint16(slippageBps / 2));
+        priceOracle.setSource(address(debtToken), IPriceFeed(address(debtPriceFeed)), 1 days, uint16(slippageBps - slippageBps / 2));
         _recordBorrowedDebt(wallet, address(debtToken), debt);
         debtToken.mint(address(wallet), held);
 
-        YieldSeekerBorrowSwapPolicy policy = new YieldSeekerBorrowSwapPolicy(swapSellPolicy, priceOracle, slippageBps);
+        YieldSeekerBorrowSwapPolicy policy = new YieldSeekerBorrowSwapPolicy(swapSellPolicy, priceOracle);
 
         assertTrue(_borrowCallAllowed(policy, address(wallet), address(usdc), address(debtToken)));
         assertFalse(_borrowCallAllowed(policy, address(wallet), address(debtToken), address(usdc)));
@@ -59,6 +60,7 @@ contract BorrowSwapPolicyProperties is IntegrationBase {
         uint256 quote = Math.mulDiv(fromValue, 10 ** tokenDecimals, tokenPriceAnswer * 1e10);
         assertEq(priceOracle.quote(address(usdc), address(debtToken), soldAmount), quote, "oracle quote disagrees with token-unit model");
         uint256 minimum = Math.mulDiv(quote, 10_000 - slippageBps, 10_000, Math.Rounding.Ceil);
+        assertEq(priceOracle.minimumSwapOutput(address(usdc), address(debtToken), soldAmount), minimum, "oracle minimum disagrees with the sum of both tolerances");
         uint256 debtLimit = Math.mulDiv(debt, 10_300, 10_000);
         bool referenceAccepts = bought >= minimum && held <= debtLimit;
 
@@ -100,12 +102,7 @@ contract BorrowSwapPolicyProperties is IntegrationBase {
         vm.expectRevert(AWKErrors.ZeroAddress.selector);
         this.deployVaultSwapPolicy(IYieldSeekerSwapSellPolicy(address(0)));
         vm.expectRevert(AWKErrors.ZeroAddress.selector);
-        this.deployBorrowSwapPolicy(swapSellPolicy, IYieldSeekerPriceOracle(address(0)), 0);
-        vm.expectRevert(abi.encodeWithSelector(InvalidSlippage.selector, 10_000));
-        this.deployBorrowSwapPolicy(swapSellPolicy, priceOracle, 10_000);
-        vm.expectRevert(abi.encodeWithSelector(InvalidSlippage.selector, 10_001));
-        this.deployBorrowSwapPolicy(swapSellPolicy, priceOracle, 10_001);
-        assertEq(new YieldSeekerBorrowSwapPolicy(swapSellPolicy, priceOracle, 9_999).MAX_SLIPPAGE_BPS(), 9_999);
+        this.deployBorrowSwapPolicy(swapSellPolicy, IYieldSeekerPriceOracle(address(0)));
         SwapSellPolicy openPolicy = new SwapSellPolicy(address(this), address(this), true);
         assertTrue(openPolicy.allowSellingAllTokens());
         address[] memory additionalTokens = new address[](2);
