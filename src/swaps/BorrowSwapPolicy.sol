@@ -72,17 +72,17 @@ contract YieldSeekerBorrowSwapPolicy is YieldSeekerVaultSwapPolicy {
         uint256 minimum = PRICE_ORACLE.minimumSwapOutput(sellToken, buyToken, soldAmount);
         if (boughtAmount < minimum) revert SwapBelowOraclePrice(boughtAmount, minimum);
         uint256 held = IERC20(buyToken).balanceOf(wallet);
-        uint256 debt = _borrowFees(wallet).tokenDebt(wallet, buyToken);
+        uint256 debt = _borrowFeeModule(wallet).tokenDebt(wallet, buyToken);
         if (held > Math.mulDiv(debt, 1e4 + DEBT_BUFFER_BPS, 1e4)) revert SwapAboveDebt(held, debt);
         return FeeActions.SWAP;
     }
 
     function _isBorrowedToken(address wallet, address token) internal view returns (bool) {
-        YieldSeekerBorrowFeeModule borrowFees = _borrowFees(wallet);
-        return address(borrowFees) != address(0) && borrowFees.isAccountedToken(wallet, token);
+        YieldSeekerBorrowFeeModule borrowFeeModule = _borrowFeeModule(wallet);
+        return address(borrowFeeModule) != address(0) && borrowFeeModule.isAccountedToken(wallet, token);
     }
 
-    function _borrowFees(address wallet) internal view returns (YieldSeekerBorrowFeeModule) {
+    function _borrowFeeModule(address wallet) internal view returns (YieldSeekerBorrowFeeModule) {
         return YieldSeekerBorrowFeeModule(address(IAgentWallet(wallet).feeTracker().feeModules(BORROW_FEE)));
     }
 }
