@@ -20,6 +20,7 @@ import {IAgentWallet} from "./IAgentWallet.sol";
 import {IAgentWalletFactory} from "./IAgentWalletFactory.sol";
 import {AWKAgentWalletV3, NotAllowed} from "./agentwalletkit/AWKAgentWalletV3.sol";
 import {AWKErrors} from "./agentwalletkit/AWKErrors.sol";
+import {AWKBorrowAdapter} from "./agentwalletkit/adapters/AWKBorrowAdapter.sol";
 import {FeeActions} from "./fees/FeeActions.sol";
 import {YieldSeekerFeeTracker as FeeTracker} from "./fees/FeeTracker.sol";
 import {IYieldSeekerSwapPolicy} from "./swaps/IYieldSeekerSwapPolicy.sol";
@@ -112,6 +113,13 @@ contract YieldSeekerAgentWalletV3 is AWKAgentWalletV3, IAgentWallet {
     /// @notice Get the swap policy (its agent profile's, copied from the factory at sync; address(0): it can't swap)
     function swapPolicy() public view virtual returns (IYieldSeekerSwapPolicy) {
         return YieldSeekerStorageV1.getLayout().swapPolicy;
+    }
+
+    /// @dev A borrow market's checkpoint only reads the debt and its price and settles the borrow fee already owed. An
+    ///      owner who blocks the market must not also stop that, or the fee would be valued at the price of the last
+    ///      report they allowed.
+    function _ignoresOwnerBlocklists(bytes calldata data) internal view virtual override returns (bool) {
+        return bytes4(data) == AWKBorrowAdapter.checkpoint.selector;
     }
 
     // ============ Synchronization ============

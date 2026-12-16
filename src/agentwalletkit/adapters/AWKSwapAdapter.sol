@@ -81,6 +81,10 @@ abstract contract AWKSwapAdapter is AWKAdapter {
 }
 
 /// @notice The kit's default operations: the measured swap with no further rules
+/// @dev WARNING: the operator chooses the tokens, the pools and the minimum output, so it can swap the wallet's whole
+///      balance at any price. Register an adapter built on this only for a wallet whose operator is trusted with its
+///      funds; otherwise put a rules layer in front that limits the tokens and the price, as YieldSeekerSwapAdapter
+///      does with its swap policy.
 abstract contract AWKSwapOperations is AWKSwapAdapter {
     function _swapOperation(address router, address sellToken, address buyToken, uint256 sellAmount, uint256 minBuyAmount, uint256 deadline, bytes memory route) internal override returns (uint256 soldAmount, uint256 buyAmount) {
         return _measuredSwap(router, sellToken, buyToken, sellAmount, minBuyAmount, deadline, route);
