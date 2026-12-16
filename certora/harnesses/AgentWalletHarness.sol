@@ -67,6 +67,14 @@ contract AgentWalletHarness is YieldSeekerAgentWalletV3 {
         return registeredAdapterFor[target];
     }
 
+    function getTargetAdapterIgnoringPause(address target) external view returns (address) {
+        return registeredAdapterFor[target];
+    }
+
+    function paused() external pure returns (bool) {
+        return false;
+    }
+
     function validateSignature(bytes calldata signature, bytes calldata callData, bytes calldata paymasterAndData, bytes32 userOpHash) external view returns (uint256) {
         return _validateUserOpSignature(signature, callData, paymasterAndData, userOpHash);
     }
@@ -83,6 +91,10 @@ contract AgentWalletHarness is YieldSeekerAgentWalletV3 {
         assembly {
             implementation := sload(0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc)
         }
+    }
+
+    function hasUsedBlocklists() external view returns (bool) {
+        return AgentWalletStorageV3.getLayout().hasUsedBlocklists;
     }
 
     function walletInitialized() external view returns (bool) {

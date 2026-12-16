@@ -55,8 +55,8 @@ contract BorrowForkTest is ForkBase {
     function setUp() public override {
         super.setUp();
         oracle = new YieldSeekerPriceOracle(address(this), address(this), IPriceFeed(SEQUENCER_UPTIME_FEED));
-        oracle.setSource(WETH, IPriceFeed(ETH_USD_FEED), 1 hours);
-        oracle.setSource(USDC, IPriceFeed(USDC_USD_FEED), 25 hours);
+        oracle.setSource(WETH, IPriceFeed(ETH_USD_FEED), 1 hours, 50);
+        oracle.setSource(USDC, IPriceFeed(USDC_USD_FEED), 25 hours, 50);
         feeTracker = new FeeTracker(address(this), feeCollector);
         YieldSeekerYieldFeeModule borrowYieldFees = new YieldSeekerYieldFeeModule(feeTracker, 5000);
         feeTracker.setFeeModule(YIELD_FEE, borrowYieldFees);
@@ -70,8 +70,8 @@ contract BorrowForkTest is ForkBase {
         factory.setFeeTracker(BORROW_AGENT_PROFILE, feeTracker);
         aaveAdapter = new YieldSeekerAaveV3BorrowAdapter();
         morphoAdapter = new YieldSeekerMorphoBlueBorrowAdapter();
-        YieldSeekerSwapSellPolicy rewardSellPolicy = new YieldSeekerSwapSellPolicy(address(this), address(this), false);
-        factory.setSwapPolicy(BORROW_AGENT_PROFILE, new YieldSeekerBorrowSwapPolicy(rewardSellPolicy, oracle, 100));
+        YieldSeekerSwapSellPolicy rewardSellPolicy = new YieldSeekerSwapSellPolicy(address(this), address(this));
+        factory.setSwapPolicy(BORROW_AGENT_PROFILE, new YieldSeekerBorrowSwapPolicy(rewardSellPolicy, oracle));
         swapAdapter = new YieldSeekerUniswapV3SwapAdapter(UNISWAP_V3_ROUTER);
         transferAdapter = new YieldSeekerAgentTransferAdapter();
         _register(borrowRegistry, address(aaveAdapter), aaveAdapter.marketTarget(_aaveMarket()));

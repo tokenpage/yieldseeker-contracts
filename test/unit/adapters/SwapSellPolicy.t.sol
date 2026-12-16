@@ -18,14 +18,14 @@ contract SwapSellPolicyTest is Test {
     address tokenC = address(0x1003);
 
     function setUp() public {
-        policy = new YieldSeekerSwapSellPolicy(admin, emergencyAdmin, false);
+        policy = new YieldSeekerSwapSellPolicy(admin, emergencyAdmin);
     }
 
     function testConstructorRejectsZeroRoleAddresses() public {
         vm.expectRevert(abi.encodeWithSelector(AWKErrors.ZeroAddress.selector));
-        new YieldSeekerSwapSellPolicy(address(0), emergencyAdmin, false);
+        new YieldSeekerSwapSellPolicy(address(0), emergencyAdmin);
         vm.expectRevert(abi.encodeWithSelector(AWKErrors.ZeroAddress.selector));
-        new YieldSeekerSwapSellPolicy(admin, address(0), false);
+        new YieldSeekerSwapSellPolicy(admin, address(0));
     }
 
     function testAdminControlsAllowlistAndBatchAddRejectsZeroAddress() public {
@@ -70,15 +70,6 @@ contract SwapSellPolicyTest is Test {
         policy.removeSellableToken(tokenA);
         assertFalse(policy.isSellableToken(tokenA));
 
-        bytes memory notAdmin = abi.encodeWithSelector(IAccessControl.AccessControlUnauthorizedAccount.selector, nonAdmin, bytes32(0));
-        vm.expectRevert(notAdmin);
-        vm.prank(nonAdmin);
-        policy.setAllowSellingAllTokens(true);
         assertFalse(policy.isSellableToken(tokenB));
-
-        vm.prank(admin);
-        policy.setAllowSellingAllTokens(true);
-        assertTrue(policy.isSellableToken(tokenA));
-        assertTrue(policy.isSellableToken(tokenB));
     }
 }

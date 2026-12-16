@@ -83,16 +83,17 @@ contract YieldSeekerFeeTracker is AccessControl {
         emit WalletFactoryUpdated(newWalletFactory);
     }
 
-    /// @notice Plug in or replace a fee type's module; it must be built for this tracker and fee type, and a
-    ///         replacement must accept every existing plan of the fee type
+    /// @notice Plug in or replace a fee type's module; it must be built for this tracker and fee type, a replacement
+    ///         must accept every existing plan of the fee type, and it must name the current module as the one whose
+    ///         state it imports (REPLACES), since cost basis, debt and fees owed live in the module
     function setFeeModule(bytes32 feeType, IYieldSeekerFeeModule module) external onlyRole(DEFAULT_ADMIN_ROLE) {
         if (address(module).code.length == 0) revert AWKErrors.NotAContract(address(module));
-        if (module.FEE_TRACKER() != address(this) || module.FEE_TYPE() != feeType) revert InvalidFeeModule(feeType, address(module));
+        IYieldSeekerFeeModule current = feeModules[feeType];
+        if (module.FEE_TRACKER() != address(this) || module.FEE_TYPE() != feeType || module.REPLACES() != address(current)) revert InvalidFeeModule(feeType, address(module));
         bytes[] storage plans = _plans[feeType];
         for (uint256 i = 0; i < plans.length; i++) {
             if (!module.isValidPlan(plans[i])) revert InvalidPlan(feeType, i);
         }
-        IYieldSeekerFeeModule current = feeModules[feeType];
         if (address(current) == address(0)) {
             _modules.push(module);
         } else {

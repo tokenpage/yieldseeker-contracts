@@ -9,6 +9,12 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 contract MockAaveV3Pool {
     IERC20 private immutable _BASE_ASSET;
     MockAToken private immutable _A_TOKEN;
+    uint256 private _supplyTakenBps = 10_000;
+
+    /// @notice Pull only part of each supply (a pool that misbehaves)
+    function setSupplyTaken(uint256 takenBps) external {
+        _supplyTakenBps = takenBps;
+    }
 
     constructor(address baseAsset_) {
         _BASE_ASSET = IERC20(baseAsset_);
@@ -21,8 +27,9 @@ contract MockAaveV3Pool {
 
     function supply(address asset, uint256 amount, address onBehalfOf, uint16) external {
         require(asset == address(_BASE_ASSET), "Invalid asset");
-        require(_BASE_ASSET.transferFrom(msg.sender, address(_A_TOKEN), amount), "Transfer failed");
-        _A_TOKEN.mint(onBehalfOf, amount);
+        uint256 taken = (amount * _supplyTakenBps) / 10_000;
+        require(_BASE_ASSET.transferFrom(msg.sender, address(_A_TOKEN), taken), "Transfer failed");
+        _A_TOKEN.mint(onBehalfOf, taken);
     }
 
     function withdraw(address asset, uint256 amount, address to) external returns (uint256) {

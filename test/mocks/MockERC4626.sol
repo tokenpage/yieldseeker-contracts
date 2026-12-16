@@ -11,6 +11,7 @@ contract MockERC4626 is ERC20, IERC4626 {
     IERC20 private immutable _ASSET;
     uint256 private _accumulatedYield;
     uint256 private _redeemFeeBps;
+    uint256 private _depositTakenBps = 10_000;
 
     constructor(address asset_, string memory name_, string memory symbol_) ERC20(name_, symbol_) {
         _ASSET = IERC20(asset_);
@@ -20,6 +21,11 @@ contract MockERC4626 is ERC20, IERC4626 {
     /// @notice Add yield to the vault (simulates external yield generation)
     function addYield(uint256 amount) external {
         _accumulatedYield += amount;
+    }
+
+    /// @notice Pull only part of each deposit while minting shares for all of it (a non-compliant vault)
+    function setDepositTaken(uint256 takenBps) external {
+        _depositTakenBps = takenBps;
     }
 
     /// @notice Keep a fee on redeem while still returning the gross amount (a non-compliant vault)
@@ -81,7 +87,7 @@ contract MockERC4626 is ERC20, IERC4626 {
             shares = (assets * totalShares) / totalAssets_;
         }
 
-        require(_ASSET.transferFrom(msg.sender, address(this), assets), "Transfer failed");
+        require(_ASSET.transferFrom(msg.sender, address(this), (assets * _depositTakenBps) / 10_000), "Transfer failed");
         _mint(receiver, shares);
     }
 

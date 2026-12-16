@@ -62,7 +62,6 @@ contract DeployScript is Script {
     uint256 constant YIELD_DEFAULT_FEE_BPS = 1000;
     uint256 constant BORROW_MAX_FEE_BPS = 200;
     uint256 constant BORROW_DEFAULT_FEE_BPS = 50;
-    uint256 constant BORROW_SWAP_MAX_SLIPPAGE_BPS = 100;
 
     address constant SEQUENCER_UPTIME_FEED = 0xBCF85224fc0756B9Fa45aA7892530B47e10b6433;
     address constant MERKL_DISTRIBUTOR = 0x3Ef3D8bA38EBe18DB133cEc108f4D14CE00Dd9Ae;
@@ -101,12 +100,13 @@ contract DeployScript is Script {
 
     /// @dev V2-system entries kept in deployments.json as they are; never deployed or configured by this script, except
     ///      for granting the V2 vault registry's EMERGENCY_ROLE to KRISHAN711_ETH
-    string[14] internal LEGACY_KEYS = [
+    string[15] internal LEGACY_KEYS = [
         "agentWalletV1Implementation",
         "agentWalletV2Implementation",
         "agentWalletV2Factory",
         "agentWalletV2FeeTracker",
         "agentWalletV2AdapterRegistry",
+        "agentWalletV2SwapSellPolicy",
         "agentWalletV2Erc4626Adapter",
         "agentWalletV2AaveV3Adapter",
         "agentWalletV2CompoundV3Adapter",
@@ -412,7 +412,7 @@ contract DeployScript is Script {
         }
 
         if (deployments.swapSellPolicy == address(0)) {
-            deployments.swapSellPolicy = deployCreate2(abi.encodePacked(type(SwapSellPolicy).creationCode, abi.encode(deployments.adminTimelock, emergencyAdminAddress, false)));
+            deployments.swapSellPolicy = deployCreate2(abi.encodePacked(type(SwapSellPolicy).creationCode, abi.encode(deployments.adminTimelock, emergencyAdminAddress)));
             console2.log("-> SwapSellPolicy deployed at:", deployments.swapSellPolicy);
         } else {
             console2.log("-> Using existing swapSellPolicy:", deployments.swapSellPolicy);
@@ -427,9 +427,9 @@ contract DeployScript is Script {
 
         if (
             deployments.borrowSwapPolicy == address(0) || address(BorrowSwapPolicy(deployments.borrowSwapPolicy).SELL_POLICY()) != deployments.swapSellPolicy
-                || address(BorrowSwapPolicy(deployments.borrowSwapPolicy).PRICE_ORACLE()) != deployments.priceOracle || BorrowSwapPolicy(deployments.borrowSwapPolicy).MAX_SLIPPAGE_BPS() != BORROW_SWAP_MAX_SLIPPAGE_BPS
+                || address(BorrowSwapPolicy(deployments.borrowSwapPolicy).PRICE_ORACLE()) != deployments.priceOracle
         ) {
-            deployments.borrowSwapPolicy = deployCreate2(abi.encodePacked(type(BorrowSwapPolicy).creationCode, abi.encode(deployments.swapSellPolicy, deployments.priceOracle, BORROW_SWAP_MAX_SLIPPAGE_BPS)));
+            deployments.borrowSwapPolicy = deployCreate2(abi.encodePacked(type(BorrowSwapPolicy).creationCode, abi.encode(deployments.swapSellPolicy, deployments.priceOracle)));
             console2.log("-> BorrowSwapPolicy deployed at:", deployments.borrowSwapPolicy);
         } else {
             console2.log("-> Using existing borrowSwapPolicy:", deployments.borrowSwapPolicy);
@@ -677,6 +677,7 @@ contract DeployScript is Script {
         _grantEmergencyRole(deployments.priceOracle);
         _grantEmergencyRole(deployments.swapSellPolicy);
         _grantEmergencyRole(safeReadAddress(deployJson, ".agentWalletV2AdapterRegistry"));
+        _grantEmergencyRole(safeReadAddress(deployJson, ".agentWalletV2SwapSellPolicy"));
         // Execute batch if there are operations
         if (_targets.length > 0) {
             console2.log("-> Executing", _targets.length, "operations in batch...");

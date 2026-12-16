@@ -8,6 +8,7 @@ import {BORROW_FEE, YieldSeekerBorrowFeeModule} from "../../src/fees/BorrowFeeMo
 import {FeePlanChoice, InsufficientGasForModules} from "../../src/fees/FeeTracker.sol";
 import {IYieldSeekerFeeModule} from "../../src/fees/IYieldSeekerFeeModule.sol";
 import {YIELD_FEE, YieldSeekerYieldFeeModule} from "../../src/fees/YieldFeeModule.sol";
+import {ReplacementYieldFeeModule} from "../mocks/MockReplacementFeeModules.sol";
 import {IntegrationBase} from "./IntegrationBase.t.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 
@@ -16,6 +17,12 @@ error FeeModuleActionFailed();
 contract ActionFailingFeeModule is IYieldSeekerFeeModule {
     address public immutable override FEE_TRACKER;
     bytes32 public immutable override FEE_TYPE;
+
+    /// @dev Names whatever module is plugged in now, so the tracker accepts this one as its replacement
+    function REPLACES() external view returns (address) {
+        (, bytes memory current) = FEE_TRACKER.staticcall(abi.encodeWithSignature("feeModules(bytes32)", FEE_TYPE));
+        return abi.decode(current, (address));
+    }
 
     constructor(address tracker, bytes32 feeType) {
         FEE_TRACKER = tracker;
@@ -42,6 +49,12 @@ contract ActionFailingFeeModule is IYieldSeekerFeeModule {
 contract ViewFailingFeeModule is IYieldSeekerFeeModule {
     address public immutable override FEE_TRACKER;
     bytes32 public immutable override FEE_TYPE;
+
+    /// @dev Names whatever module is plugged in now, so the tracker accepts this one as its replacement
+    function REPLACES() external view returns (address) {
+        (, bytes memory current) = FEE_TRACKER.staticcall(abi.encodeWithSignature("feeModules(bytes32)", FEE_TYPE));
+        return abi.decode(current, (address));
+    }
 
     constructor(address tracker, bytes32 feeType) {
         FEE_TRACKER = tracker;
@@ -361,7 +374,7 @@ contract FeesIntegrationTest is IntegrationBase {
 
     function testModuleReplacementRoutesRealWithdrawalsToReplacement() public {
         AgentWallet wallet = _createVaultWallet(owner, 30);
-        YieldSeekerYieldFeeModule replacement = new YieldSeekerYieldFeeModule(vaultFeeTracker, 5_000);
+        ReplacementYieldFeeModule replacement = new ReplacementYieldFeeModule(vaultFeeTracker, 5_000, address(vaultYieldFeeModule));
         vaultFeeTracker.setFeeModule(YIELD_FEE, replacement);
         _fundWallet(wallet, address(usdc), 100 * USDC);
         _execute(wallet, address(erc4626Adapter), address(erc4626Vault), abi.encodeWithSelector(erc4626Adapter.deposit.selector, 100 * USDC));
