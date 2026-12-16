@@ -62,7 +62,6 @@ contract DeployScript is Script {
     uint256 constant YIELD_DEFAULT_FEE_BPS = 1000;
     uint256 constant BORROW_MAX_FEE_BPS = 200;
     uint256 constant BORROW_DEFAULT_FEE_BPS = 50;
-    uint256 constant BORROW_SWAP_MAX_SLIPPAGE_BPS = 100;
 
     address constant SEQUENCER_UPTIME_FEED = 0xBCF85224fc0756B9Fa45aA7892530B47e10b6433;
     address constant MERKL_DISTRIBUTOR = 0x3Ef3D8bA38EBe18DB133cEc108f4D14CE00Dd9Ae;
@@ -428,9 +427,9 @@ contract DeployScript is Script {
 
         if (
             deployments.borrowSwapPolicy == address(0) || address(BorrowSwapPolicy(deployments.borrowSwapPolicy).SELL_POLICY()) != deployments.swapSellPolicy
-                || address(BorrowSwapPolicy(deployments.borrowSwapPolicy).PRICE_ORACLE()) != deployments.priceOracle || BorrowSwapPolicy(deployments.borrowSwapPolicy).MAX_SLIPPAGE_BPS() != BORROW_SWAP_MAX_SLIPPAGE_BPS
+                || address(BorrowSwapPolicy(deployments.borrowSwapPolicy).PRICE_ORACLE()) != deployments.priceOracle
         ) {
-            deployments.borrowSwapPolicy = deployCreate2(abi.encodePacked(type(BorrowSwapPolicy).creationCode, abi.encode(deployments.swapSellPolicy, deployments.priceOracle, BORROW_SWAP_MAX_SLIPPAGE_BPS)));
+            deployments.borrowSwapPolicy = deployCreate2(abi.encodePacked(type(BorrowSwapPolicy).creationCode, abi.encode(deployments.swapSellPolicy, deployments.priceOracle)));
             console2.log("-> BorrowSwapPolicy deployed at:", deployments.borrowSwapPolicy);
         } else {
             console2.log("-> Using existing borrowSwapPolicy:", deployments.borrowSwapPolicy);

@@ -42,10 +42,10 @@ contract FactoryTest is IntegrationBase {
         assertTrue(borrowFeeTracker.isAccountedToken(address(borrowWallet), address(weth)));
     }
 
-    function testWalletAddressesAreDeterministicAndOwnerIndexCannotBeReused() public {
-        address predicted = factory.getAddress(owner, 30);
-        assertTrue(factory.getAddress(owner, 31) != predicted);
-        assertTrue(factory.getAddress(makeAddr("anotherOwner"), 30) != predicted);
+    function testWalletAddressesAreDeterministicAndTheSameWalletCannotBeCreatedTwice() public {
+        address predicted = factory.getAddress(owner, 30, address(usdc), VAULT_AGENT_PROFILE);
+        assertTrue(factory.getAddress(owner, 31, address(usdc), VAULT_AGENT_PROFILE) != predicted);
+        assertTrue(factory.getAddress(makeAddr("anotherOwner"), 30, address(usdc), VAULT_AGENT_PROFILE) != predicted);
 
         AgentWallet wallet = _createVaultWallet(owner, 30);
         assertEq(address(wallet), predicted);
@@ -53,7 +53,29 @@ contract FactoryTest is IntegrationBase {
         bytes memory expectedError = abi.encodeWithSelector(AgentAlreadyExists.selector, owner, 30);
         vm.expectRevert(expectedError);
         vm.prank(operator);
-        factory.createAgentWallet(owner, 30, address(usdc), BORROW_AGENT_PROFILE, new FeePlanChoice[](0));
+        factory.createAgentWallet(owner, 30, address(usdc), VAULT_AGENT_PROFILE, new FeePlanChoice[](0));
+    }
+
+    function testTokensSentBeforeCreationOnlyReachTheWalletTheyWereSentFor() public {
+        address predicted = factory.getAddress(owner, 40, address(usdc), VAULT_AGENT_PROFILE);
+        _fund(address(usdc), predicted, 500e6);
+        FeePlanChoice[] memory noPlans = new FeePlanChoice[](0);
+
+        vm.startPrank(operator);
+        AgentWallet otherBaseAsset = factory.createAgentWallet(owner, 40, address(weth), VAULT_AGENT_PROFILE, noPlans);
+        AgentWallet otherProfile = factory.createAgentWallet(owner, 40, address(usdc), BORROW_AGENT_PROFILE, noPlans);
+        vm.stopPrank();
+        assertTrue(address(otherBaseAsset) != predicted);
+        assertTrue(address(otherProfile) != predicted);
+        assertEq(predicted.code.length, 0);
+        assertEq(usdc.balanceOf(predicted), 500e6);
+
+        AgentWallet wallet = _createVaultWallet(owner, 40);
+        assertEq(address(wallet), predicted);
+        assertEq(address(wallet.baseAsset()), address(usdc));
+        vm.prank(owner);
+        wallet.withdrawAllAssetToUser(owner, address(usdc));
+        assertEq(usdc.balanceOf(owner), 500e6);
     }
 
     function testOperatorLimitIncludesConstructorOperatorAndAllowsRegrantAtLimit() public {

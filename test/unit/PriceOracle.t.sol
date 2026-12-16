@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.38;
 
-import {IPriceFeed, InvalidPrice, NoPriceSource, SequencerDown, StalePrice, YieldSeekerPriceOracle} from "../../src/PriceOracle.sol";
+import {IPriceFeed, InvalidPrice, InvalidSwapTolerance, NoPriceSource, SequencerDown, StalePrice, YieldSeekerPriceOracle} from "../../src/PriceOracle.sol";
 import {MockERC20WithDecimals} from "../mocks/MockERC20.sol";
 import {MockFeePriceFeed} from "../mocks/MockFeePriceFeed.sol";
 import {IAccessControl} from "@openzeppelin/contracts/access/IAccessControl.sol";
@@ -31,7 +31,7 @@ contract PriceOracleTest is Test {
 
     function testGetPriceScalesFeedDecimalsToEighteen() public {
         vm.prank(admin);
-        oracle.setSource(address(weth), IPriceFeed(address(feed)), 1 days);
+        oracle.setSource(address(weth), IPriceFeed(address(feed)), 1 days, 50);
 
         assertEq(oracle.getPrice(address(weth)), 1_234_567_890_000_000_000);
     }
@@ -61,7 +61,7 @@ contract PriceOracleTest is Test {
         oracle.getPrice(address(weth));
 
         vm.prank(admin);
-        oracle.setSource(address(weth), IPriceFeed(address(feed)), 10);
+        oracle.setSource(address(weth), IPriceFeed(address(feed)), 10, 50);
 
         uint256 now_ = vm.getBlockTimestamp();
         feed.setPrice(0, now_);
@@ -84,7 +84,7 @@ contract PriceOracleTest is Test {
         oracle.getPrice(address(weth));
 
         vm.prank(admin);
-        oracle.setSource(address(weth), IPriceFeed(address(feed)), type(uint32).max);
+        oracle.setSource(address(weth), IPriceFeed(address(feed)), type(uint32).max, 50);
         feed.setPrice(1e8, 0);
         vm.expectRevert(abi.encodeWithSelector(StalePrice.selector, address(weth), 0, type(uint32).max));
         oracle.getPrice(address(weth));
@@ -96,21 +96,45 @@ contract PriceOracleTest is Test {
         MockFeePriceFeed usdcFeed = new MockFeePriceFeed(8, 1e8, now_);
 
         vm.startPrank(admin);
-        oracle.setSource(address(weth), IPriceFeed(address(wethFeed)), 1 days);
-        oracle.setSource(address(usdc), IPriceFeed(address(usdcFeed)), 1 days);
+        oracle.setSource(address(weth), IPriceFeed(address(wethFeed)), 1 days, 50);
+        oracle.setSource(address(usdc), IPriceFeed(address(usdcFeed)), 1 days, 50);
         vm.stopPrank();
 
         assertEq(oracle.quote(address(weth), address(usdc), 1e18), 3_000e6);
+    }
+
+    function testMinimumSwapOutputTakesBothTokensTolerancesOffTheQuoteRoundedUp() public {
+        uint256 now_ = vm.getBlockTimestamp();
+        MockFeePriceFeed wethFeed = new MockFeePriceFeed(8, 3_000e8, now_);
+        MockFeePriceFeed usdcFeed = new MockFeePriceFeed(8, 1e8, now_);
+        vm.startPrank(admin);
+        oracle.setSource(address(weth), IPriceFeed(address(wethFeed)), 1 days, 55);
+        oracle.setSource(address(usdc), IPriceFeed(address(usdcFeed)), 1 days, 30);
+        vm.stopPrank();
+
+        assertEq(oracle.minimumSwapOutput(address(weth), address(usdc), 1e18), 2_974_500_000);
+        assertEq(oracle.minimumSwapOutput(address(usdc), address(weth), 3_000e6), 0.9915e18);
+        assertEq(oracle.minimumSwapOutput(address(weth), address(usdc), 1e12), 2975);
+        assertEq(oracle.quote(address(weth), address(usdc), 1e18), 3_000e6);
+    }
+
+    function testSwapToleranceIsCappedPerToken() public {
+        uint16 maximum = uint16(oracle.MAX_SWAP_TOLERANCE_BPS());
+        vm.startPrank(admin);
+        oracle.setSource(address(weth), IPriceFeed(address(feed)), 1 days, maximum);
+        vm.expectRevert(abi.encodeWithSelector(InvalidSwapTolerance.selector, uint256(maximum) + 1));
+        oracle.setSource(address(weth), IPriceFeed(address(feed)), 1 days, maximum + 1);
+        vm.stopPrank();
     }
 
     function testOnlyAdminSetsSourcesAndEmergencyRoleRemovesThem() public {
         bytes memory unauthorizedAdmin = abi.encodeWithSelector(IAccessControl.AccessControlUnauthorizedAccount.selector, stranger, bytes32(0));
         vm.expectRevert(unauthorizedAdmin);
         vm.prank(stranger);
-        oracle.setSource(address(weth), IPriceFeed(address(feed)), 1 days);
+        oracle.setSource(address(weth), IPriceFeed(address(feed)), 1 days, 50);
 
         vm.prank(admin);
-        oracle.setSource(address(weth), IPriceFeed(address(feed)), 1 days);
+        oracle.setSource(address(weth), IPriceFeed(address(feed)), 1 days, 50);
         assertEq(oracle.getPrice(address(weth)), 1_234_567_890_000_000_000);
 
         bytes memory unauthorizedEmergencyAdmin = abi.encodeWithSelector(IAccessControl.AccessControlUnauthorizedAccount.selector, stranger, oracle.EMERGENCY_ROLE());

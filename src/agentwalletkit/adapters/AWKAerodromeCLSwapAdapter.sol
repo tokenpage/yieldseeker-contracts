@@ -57,6 +57,8 @@ abstract contract AWKAerodromeCLSwapAdapterCore is AWKSwapAdapter {
         // The router pays a WETH input from its own ETH when it holds enough, so the wallet would spend nothing;
         // sweeping it to the wallet first keeps the swap paid from the wallet
         if (router.balance != 0) IPeripheryPayments(router).refundETH();
+        // Not reset afterwards: the measured swap reverts unless the wallet spent exactly sellAmount, so the router has
+        // used the whole allowance
         IERC20(sellToken).forceApprove(router, sellAmount);
         bytes memory encodedPath = abi.encodePacked(route.path[0]);
         for (uint256 i = 0; i < route.tickSpacings.length; i++) {

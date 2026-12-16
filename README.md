@@ -29,7 +29,7 @@ flowchart TD
 ```
 
 1. The owner or an operator calls `executeViaAdapter(adapter, target, data)`, directly or through an ERC-4337 EntryPoint. `data` is a call to one of the adapter's operations, for example `deposit(amount)`.
-2. The wallet checks its own blocklists, then asks its registry whether `target` is mapped to `adapter`.
+2. The wallet checks its own blocklists (a borrow market's `checkpoint` is exempt), then asks its registry whether `target` is mapped to `adapter`.
 3. The wallet records the target and runs `data` on the adapter with `DELEGATECALL`, so the adapter acts as the wallet. The adapter reads the target the wallet recorded.
 4. The adapter validates the inputs, applies the YieldSeeker rules (base asset, swap policy) and calls the protocol.
 5. The adapter reports the action to the fee tracker, and pays any fee due to the fee collector.
@@ -42,7 +42,7 @@ The code has two layers:
 
 | Layer | Folder | What it holds |
 |---|---|---|
-| Agent Wallet Kit (AWK) | `src/agentwalletkit/` | Reusable wallet, factory, registry and protocol adapters. No fees and no YieldSeeker rules. Usable on its own. |
+| Agent Wallet Kit (AWK) | `src/agentwalletkit/` | Reusable wallet, factory, registry and protocol adapters. No fees and no YieldSeeker rules. Usable on its own, but its plain swap adapters put no limit on tokens or price: an operator can swap a wallet's whole balance at any price, so add a rules layer as YieldSeeker does. |
 | YieldSeeker | `src/` | Fee tracking, swap policies, the price oracle, and the rules each adapter applies. |
 
 Every protocol adapter is built the same way:
@@ -125,7 +125,7 @@ Details and the rules for changing fee logic: [docs/fees.md](docs/fees.md).
 | Agent operator | Create wallets and run adapters, by direct call or by a paymaster-sponsored UserOperation. Cannot withdraw, upgrade or spend the wallet's ETH on gas. |
 | Timelock | Admin of the factory, registries, fee trackers, oracle and sell list. Every change waits 4 days. |
 | Safe | Timelock admin, proposer, canceller and only executor. Its address fixes the factory address. |
-| Emergency role | Pause a registry, remove a target, adapter, price source, sell token or operator. Cannot add or unpause. |
+| Emergency role | Pause a registry (stops everyone but an owner calling their own wallet directly), remove a target, adapter, price source, sell token or operator. Cannot add or unpause. |
 | Anyone | Call `syncFromFactory()` on a wallet. |
 
 The wallet accepts UserOperations from the canonical EntryPoints v0.6, v0.7, v0.8 and v0.9.
@@ -138,7 +138,7 @@ It **can** still, within the adapters' rules:
 
 - move funds between registered positions and the owner's other wallets;
 - sell reward tokens at a bad price, because reward sales have no price floor;
-- in borrow wallets, lose up to 1% per swap of base asset into a borrowed token, and push a position into liquidation.
+- in borrow wallets, lose up to the pair's swap tolerance (0.85% to 2% at launch) per swap of base asset into a borrowed token, and push a position into liquidation.
 
 Full detail, including every accepted risk: [docs/security.md](docs/security.md). What to do when a key is compromised: [docs/incident-response.md](docs/incident-response.md).
 
@@ -172,7 +172,7 @@ Foundry is required. Everything runs locally.
 - **When to run what:** `make test` on every change; the deep run and the proofs before a deploy or an audit. Mutation runs are pre-audit measurements.
 - **Tested properties:** `test/PROPERTIES.md` lists each promise the contracts make and the tests and proofs that check it.
 - **Storage:** wallet state uses fixed `keccak256(namespace)` slots, not the ERC-7201 formula. `test_StorageSlotsStayFixedForUpgrades` pins them; keep them when changing storage.
-- **Factory bytecode:** wallet addresses depend on it. See [Same wallet address on every chain](docs/deployment.md#same-wallet-address-on-every-chain) before touching `AgentWalletFactory.sol` or `AWKAgentWalletFactory.sol`.
+- **Factory bytecode:** wallet addresses depend on it. See [Same factory address on every chain](docs/deployment.md#same-factory-address-on-every-chain) before touching `AgentWalletFactory.sol` or `AWKAgentWalletFactory.sol`.
 
 ### Toolchain and dependencies
 
