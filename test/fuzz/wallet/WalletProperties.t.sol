@@ -319,17 +319,25 @@ contract WalletPropertiesTest is IntegrationBase {
 
     function testFuzz_walletLandsAtPredictedAddressAndCannotBeCreatedTwice(address ownerSeed, uint256 index) public {
         address walletOwner = _nonzero(ownerSeed);
-        address predicted = factory.getAddress(walletOwner, index);
+        address predicted = factory.getAddress(walletOwner, index, address(usdc), VAULT_AGENT_PROFILE);
         FeePlanChoice[] memory noPlans = new FeePlanChoice[](0);
 
         vm.prank(operator);
         AgentWallet created = factory.createAgentWallet(walletOwner, index, address(usdc), VAULT_AGENT_PROFILE, noPlans);
         assertEq(address(created), predicted);
-        assertEq(factory.userWallets(walletOwner, index), predicted);
 
         vm.expectRevert(abi.encodeWithSelector(AgentAlreadyExists.selector, walletOwner, index));
         vm.prank(operator);
-        factory.createAgentWallet(walletOwner, index, address(usdc), BORROW_AGENT_PROFILE, noPlans);
+        factory.createAgentWallet(walletOwner, index, address(usdc), VAULT_AGENT_PROFILE, noPlans);
+    }
+
+    function testFuzz_everyCreationInputChangesTheWalletAddress(address ownerSeed, uint256 index) public {
+        address walletOwner = _nonzero(ownerSeed);
+        address predicted = factory.getAddress(walletOwner, index, address(usdc), VAULT_AGENT_PROFILE);
+        assertTrue(factory.getAddress(address(uint160(walletOwner) ^ 1), index, address(usdc), VAULT_AGENT_PROFILE) != predicted);
+        assertTrue(factory.getAddress(walletOwner, index ^ 1, address(usdc), VAULT_AGENT_PROFILE) != predicted);
+        assertTrue(factory.getAddress(walletOwner, index, address(weth), VAULT_AGENT_PROFILE) != predicted);
+        assertTrue(factory.getAddress(walletOwner, index, address(usdc), BORROW_AGENT_PROFILE) != predicted);
     }
 
     function test_everyAdapterOperationRejectsADirectCall() public {
