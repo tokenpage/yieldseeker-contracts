@@ -24,6 +24,10 @@ contract HalmosSwapOracle is IYieldSeekerPriceOracle {
     function quote(address, address, uint256) external view returns (uint256) {
         return _quote;
     }
+
+    function minimumSwapOutput(address, address, uint256) external view returns (uint256) {
+        return _quote;
+    }
 }
 
 contract HalmosSwapToken {
@@ -91,10 +95,9 @@ contract HalmosUnusedSellPolicy is IYieldSeekerSwapSellPolicy {
 
 contract BorrowSwapHalmos {
     address private constant BASE_ASSET = address(0xB0);
-    uint256 private constant MAX_SLIPPAGE_BPS = 500;
 
     function check_property11_acceptsExactlyWhenBothFormulaBoundsHold(uint256 soldAmount, uint256 boughtAmount, uint256 held, uint240 debt, uint256 oracleQuote) external {
-        uint256 minimum = Math.mulDiv(oracleQuote, 10_000 - MAX_SLIPPAGE_BPS, 10_000, Math.Rounding.Ceil);
+        uint256 minimum = oracleQuote;
         uint256 debtCap = uint256(debt) * 10_300 / 10_000;
         if (boughtAmount < minimum || held > debtCap) return;
 
@@ -104,8 +107,8 @@ contract BorrowSwapHalmos {
         assert(action == FeeActions.SWAP);
     }
 
-    function check_property11_rejectsBoughtAmountBelowCeilingAdjustedOracleFloor(uint256 soldAmount, uint256 boughtAmount, uint256 held, uint240 debt, uint256 oracleQuote) external {
-        uint256 minimum = Math.mulDiv(oracleQuote, 10_000 - MAX_SLIPPAGE_BPS, 10_000, Math.Rounding.Ceil);
+    function check_property11_rejectsBoughtAmountBelowTheOracleMinimum(uint256 soldAmount, uint256 boughtAmount, uint256 held, uint240 debt, uint256 oracleQuote) external {
+        uint256 minimum = oracleQuote;
         if (boughtAmount >= minimum) return;
 
         (BorrowSwapPolicy policy, HalmosSwapWallet wallet, address buyToken) = _newPolicy(oracleQuote, held, debt);
@@ -119,7 +122,7 @@ contract BorrowSwapHalmos {
     }
 
     function check_property11_rejectsHeldDebtAboveTheBufferedDebtCap(uint256 soldAmount, uint256 boughtAmount, uint256 held, uint240 debt, uint256 oracleQuote) external {
-        uint256 minimum = Math.mulDiv(oracleQuote, 10_000 - MAX_SLIPPAGE_BPS, 10_000, Math.Rounding.Ceil);
+        uint256 minimum = oracleQuote;
         uint256 debtCap = uint256(debt) * 10_300 / 10_000;
         if (boughtAmount < minimum || held <= debtCap) return;
 
@@ -140,7 +143,7 @@ contract BorrowSwapHalmos {
         HalmosSwapFeeTracker feeTracker = new HalmosSwapFeeTracker(address(borrowModule));
         wallet = new HalmosSwapWallet(BASE_ASSET, address(feeTracker));
         buyToken = address(token);
-        policy = new BorrowSwapPolicy(IYieldSeekerSwapSellPolicy(address(new HalmosUnusedSellPolicy())), oracle, MAX_SLIPPAGE_BPS);
+        policy = new BorrowSwapPolicy(IYieldSeekerSwapSellPolicy(address(new HalmosUnusedSellPolicy())), oracle);
     }
 
     function _errorSelector(bytes memory reason) private pure returns (bytes4 selector) {
