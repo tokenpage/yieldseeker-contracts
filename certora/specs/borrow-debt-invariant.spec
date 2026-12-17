@@ -1,5 +1,4 @@
 methods {
-    function Math.mulDiv(uint256, uint256, uint256, Math.Rounding) internal returns (uint256) => NONDET;
     function _.walletPlan(address, bytes32) external => NONDET;
 }
 

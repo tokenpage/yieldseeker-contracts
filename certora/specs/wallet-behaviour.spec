@@ -78,11 +78,14 @@ rule adaptersRunOnlyWhenRegisteredUnblockedAndCalledByAnExecutor(env e, address 
     // A wallet with a block set has its blocklist flag set (blockingSetsTheBlocklistFlag, blocklistFlagIsNeverCleared).
     require !unblocked => currentContract.hasUsedBlocklists(e);
     bool executor = e.msg.sender == currentContract.owner(e) || currentContract.isEntryPoint(e, e.msg.sender) || currentContract.isAgentOperator(e, e.msg.sender);
+    // A borrow market checkpoint ignores the owner's blocks: it only settles the fee already owed.
+    bool checkpoint = currentContract.isBorrowCheckpoint(e, data);
 
     currentContract.executeViaAdapter@withrevert(e, adapter, target, data);
 
-    assert !lastReverted => registered && unblocked && executor;
+    assert !lastReverted => registered && (unblocked || checkpoint) && executor;
     satisfy !lastReverted;
+    satisfy !lastReverted && !unblocked;
 }
 
 // Property 10: a batch needs matching array lengths, and its first call obeys the same checks.
@@ -94,9 +97,12 @@ rule adapterBatchesNeedMatchingArraysAndRegisteredUnblockedAdapters(env e, addre
     // A wallet with a block set has its blocklist flag set (blockingSetsTheBlocklistFlag, blocklistFlagIsNeverCleared).
     require !unblocked => currentContract.hasUsedBlocklists(e);
 
+    require datas.length > 0;
+    bool checkpoint = currentContract.isBorrowCheckpoint(e, datas[0]);
+
     currentContract.executeViaAdapterBatch@withrevert(e, adapters, targets, datas);
 
     assert !lastReverted => adapters.length == targets.length && adapters.length == datas.length;
-    assert !lastReverted => registered && unblocked;
+    assert !lastReverted => registered && (unblocked || checkpoint);
     satisfy !lastReverted;
 }

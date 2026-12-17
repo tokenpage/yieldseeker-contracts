@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.38;
 
+import {AWKBorrowAdapter} from "../../src/agentwalletkit/adapters/AWKBorrowAdapter.sol";
 import {YieldSeekerAgentWalletV3, YieldSeekerStorageV1} from "../../src/AgentWalletV3.sol";
 import {AWKAdapterRegistry} from "../../src/agentwalletkit/AWKAdapterRegistry.sol";
 import {AgentWalletStorageV3} from "../../src/agentwalletkit/AWKAgentWalletV3.sol";
@@ -91,6 +92,10 @@ contract AgentWalletHarness is YieldSeekerAgentWalletV3 {
         assembly {
             implementation := sload(0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc)
         }
+    }
+
+    function isBorrowCheckpoint(bytes calldata data) external pure returns (bool) {
+        return data.length >= 4 && bytes4(data[:4]) == AWKBorrowAdapter.checkpoint.selector;
     }
 
     function hasUsedBlocklists() external view returns (bool) {
