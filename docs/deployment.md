@@ -134,11 +134,13 @@ Price source settings:
 | Asset | Staleness limit |
 | --- | --- |
 | WETH, cbBTC, cbETH | `3600` seconds |
-| USDC, cbXRP, cbZEC, SOL, cbHYPE, cbDOGE, cbADA | `90000` seconds |
+| USDC, cbXRP, cbZEC, SOL, cbHYPE, cbDOGE, cbADA, AERO, PAXG | `90000` seconds |
 | Tokenized stocks (MAG7, SPCXc, NFLXc, ORCLc, PLTRc, AMDc, MSTRc, ANTc) | `86400` seconds |
 
 - Tokenized-stock feeds update on a 0.5% move or a 24-hour heartbeat, and publish no heartbeat while the US market is closed. The limit matches the heartbeat: a shorter one rejects answers the feed still stands behind, which blocks collateral sales and so repayment (the AAPL feed had 51 weekday gaps over 12 hours between 5 August and 27 November 2026, the longest 21.7 hours). The weekend gap is about 53 hours, so base-asset swaps still stop over the weekend, when the price is unknown.
 - The cbXRP, cbZEC, SOL, cbHYPE, cbDOGE and cbADA feeds have a 24-hour heartbeat, like USDC's, and a 0.5% deviation threshold (USDC's is 0.3%), so each feed can lag the market by up to that threshold. The borrow swap floor crosses two feeds, the collateral's and the borrowed token's, and is measured from their quote, so against the market it can sit the pair's swap tolerance plus both thresholds below when both feeds lag the wrong way: about 2% for a 0.5% token against USDC (1.20% + 0.5% + 0.3%). Each uses the proxy that reads the same aggregator as its Morpho market's oracle, so the floor and the market's liquidation price move together.
+- AERO's feed has the same heartbeat and threshold and is the one its Morpho market's oracle reads. Its deepest USDC pool charges a dynamic fee that was 1.05% in December 2026, more than the pair's allowance, so sales have to route through the next pool (about $670k, 0.02% fee) while that lasts.
+- PAXG is the exception to the same-aggregator rule. Its Morpho market (LLTV 0.77) values the collateral at the spot gold feed (XAU / USD) and falls back to PAXG / USD only after the two have differed by more than 5% for 3 days. The price source here is PAXG / USD, because the swap floor has to follow what the token sells for, and PAXG can trade away from spot gold. So the floor and the market's liquidation price can differ by up to that 5%. In December 2026 the two feeds were 0.2% apart, and the market had under $50k of USDC free to borrow.
 - Each price source also sets `swapToleranceBps`: how far below the oracle quote a borrow-profile sale of that token may honestly land. It covers the feed's deviation threshold (the answer can lag the market by that much), the fee of the pool the token trades in and some price impact. A pair's allowance is the sum of both tokens' values, and the oracle refuses a value above `MAX_SWAP_TOLERANCE_BPS` (300). A sale below the quote less that allowance reverts with `SwapBelowOraclePrice`. A higher value also lets a compromised operator sell that much further below the quote, so keep each value as low as honest sales allow.
 
 | Asset | Feed deviation | `swapToleranceBps` |
@@ -146,7 +148,7 @@ Price source settings:
 | USDC | 0.3% | `30` |
 | WETH, cbETH | 0.15% | `55` |
 | cbBTC | 0.3% | `70` |
-| Tokenized stocks, cbZEC, SOL, cbHYPE, cbDOGE, cbADA | 0.5% | `90` |
+| Tokenized stocks, cbZEC, SOL, cbHYPE, cbDOGE, cbADA, AERO, PAXG | 0.5% | `90` |
 | cbXRP | 0.5% | `170` |
 
   The rule used is the feed's deviation threshold plus 40 bps for pool fee and impact. cbXRP's only deep pool charges 1%, so it gets the threshold plus 120 bps.
@@ -154,7 +156,7 @@ Price source settings:
 - Every feed should be USD-denominated: `quote` divides one asset's USD price by the other's. Use the raw aggregator feed rather than a protocol wrapper that can cap an answer or rewrite its timestamp.
 - The tokenized-stock feeds are the "Coinbase <TICKER>" total-return feeds the Aave V4 spoke oracle uses: they price one token (share price × the token's multiplier), not one share, so never use a plain per-share equity feed for them.
 
-The launch config borrows USDC against WETH and cbBTC on Aave V3 and Morpho Blue (LLTV 0.86), against cbETH on Aave V3 and Morpho Blue (LLTV 0.77), against cbXRP, cbZEC, SOL, cbHYPE, cbDOGE and cbADA on Morpho Blue (LLTV 0.625), and against the MAG7 (Aave V4 reserves 0-6) and SPCXc (reserve 8) on Aave V4. SPCXc was listed in October 2026 on harsher terms than the MAG7: 55% collateral factor, 6.5% liquidation bonus and a 10% collateral risk premium on the debt it backs. NFLXc, ORCLc, PLTRc, AMDc, MSTRc and ANTc (reserves 9-12, 14 and 15) were listed by December 2026 with lower collateral factors: 60%, 58%, 58%, 49%, 40% and 45%. MSTRc and ANTc carry the same 10% collateral risk premium as SPCXc, with liquidation bonuses of 8% and 6.5%; the other four have the MAG7's 5.5%. In December 2026 their deepest USDC pools held between about $130k (PLTRc) and $960k (ANTc), so keep positions in them small. NOWc (reserve 13) is left out: its pool held under $5k. In November 2026 the cbHYPE market had about $74k of USDC free to borrow and its deepest pool held about $193k, so keep cbHYPE positions small.
+The launch config borrows USDC against WETH and cbBTC on Aave V3 and Morpho Blue (LLTV 0.86), against cbETH on Aave V3 and Morpho Blue (LLTV 0.77), against AERO, cbXRP, cbZEC, SOL, cbHYPE, cbDOGE and cbADA on Morpho Blue (LLTV 0.625), and against the MAG7 (Aave V4 reserves 0-6) and SPCXc (reserve 8) on Aave V4. SPCXc was listed in October 2026 on harsher terms than the MAG7: 55% collateral factor, 6.5% liquidation bonus and a 10% collateral risk premium on the debt it backs. NFLXc, ORCLc, PLTRc, AMDc, MSTRc and ANTc (reserves 9-12, 14 and 15) were listed by December 2026 with lower collateral factors: 60%, 58%, 58%, 49%, 40% and 45%. MSTRc and ANTc carry the same 10% collateral risk premium as SPCXc, with liquidation bonuses of 8% and 6.5%; the other four have the MAG7's 5.5%. In December 2026 their deepest USDC pools held between about $130k (PLTRc) and $960k (ANTc), so keep positions in them small. NOWc (reserve 13) is left out: its pool held under $5k. In November 2026 the cbHYPE market had about $74k of USDC free to borrow and its deepest pool held about $193k, so keep cbHYPE positions small.
 
 Apply these configuration rules; `Configure.s.sol` enforces the first, second and fourth, and does not detect breaches of the third:
 
