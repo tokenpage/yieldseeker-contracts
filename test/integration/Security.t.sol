@@ -1,8 +1,10 @@
 pragma solidity 0.8.38;
 
+import {YieldSeekerAdapterRegistry as AdapterRegistry} from "../../src/AdapterRegistry.sol";
 import {YieldSeekerAgentWalletV3 as AgentWallet} from "../../src/AgentWalletV3.sol";
+import {AWKAdapterRegistry} from "../../src/agentwalletkit/AWKAdapterRegistry.sol";
 import {AWKAdapterTarget} from "../../src/agentwalletkit/AWKAdapterTarget.sol";
-import {AdapterExecutionFailed, AdapterIsBlocked, TargetIsBlocked} from "../../src/agentwalletkit/AWKAgentWalletV3.sol";
+import {AdapterExecutionFailed, AdapterIsBlocked, AgentWalletStorageV3, TargetIsBlocked} from "../../src/agentwalletkit/AWKAgentWalletV3.sol";
 import {AWKErrors} from "../../src/agentwalletkit/AWKErrors.sol";
 import {AWKUniswapV3SwapAdapterCore} from "../../src/agentwalletkit/adapters/AWKUniswapV3SwapAdapter.sol";
 import {IntegrationBase} from "./IntegrationBase.t.sol";
@@ -23,6 +25,21 @@ contract ReenterExecuteAdapter {
             }
         }
         return returndata;
+    }
+}
+
+// NOTE(krishan711): stands for a fixed implementation shipped after a fault in the wallet code: it reads its registry
+// under a release key, so only wallets that upgraded to it leave the paused registry
+contract ReleasedAgentWallet is AgentWallet {
+    constructor(address factory) AgentWallet(factory) {}
+
+    function releaseProfile() public view returns (bytes32) {
+        return keccak256(abi.encode(agentProfile(), "release-1"));
+    }
+
+    function _syncFromFactory() internal override {
+        super._syncFromFactory();
+        AgentWalletStorageV3.getLayout().adapterRegistry = AWKAdapterRegistry(address(FACTORY.adapterRegistry(releaseProfile())));
     }
 }
 
@@ -105,6 +122,41 @@ contract SecurityTest is IntegrationBase {
         vm.prank(entryPoint);
         wallet.withdrawAssetToUser(owner, address(usdc), 0);
         assertEq(erc4626Vault.balanceOf(address(wallet)), 10e6);
+    }
+
+    function test_UpgradedWalletsLeaveAPausedRegistryWhileOthersStayPaused() public {
+        AgentWallet upgraded = _createVaultWallet(owner, 7);
+        AgentWallet offline = _createVaultWallet(owner, 8);
+        _fundWallet(upgraded, address(usdc), 100e6);
+        _fundWallet(offline, address(usdc), 100e6);
+        bytes memory depositData = abi.encodeCall(erc4626Adapter.deposit, (10e6));
+
+        vaultRegistry.pause();
+        ReleasedAgentWallet fixedImplementation = new ReleasedAgentWallet(address(factory));
+        AdapterRegistry releaseRegistry = new AdapterRegistry(admin, admin);
+        _registerTarget(releaseRegistry, address(erc4626Vault), address(erc4626Adapter));
+        factory.setAdapterRegistry(keccak256(abi.encode(VAULT_AGENT_PROFILE, "release-1")), releaseRegistry);
+        factory.setAgentWalletImplementation(fixedImplementation);
+
+        vm.prank(owner);
+        upgraded.upgradeToLatest();
+        assertEq(address(upgraded.adapterRegistry()), address(releaseRegistry));
+        _execute(upgraded, address(erc4626Adapter), address(erc4626Vault), depositData);
+        assertEq(erc4626Vault.balanceOf(address(upgraded)), 10e6);
+        upgraded.syncFromFactory();
+        assertEq(address(upgraded.adapterRegistry()), address(releaseRegistry));
+
+        offline.syncFromFactory();
+        assertEq(address(offline.adapterRegistry()), address(vaultRegistry));
+        vm.expectRevert(Pausable.EnforcedPause.selector);
+        vm.prank(operator);
+        offline.executeViaAdapter(address(erc4626Adapter), address(erc4626Vault), depositData);
+        vm.prank(owner);
+        offline.withdrawAllAssetToUser(owner, address(usdc));
+        assertEq(usdc.balanceOf(owner), 100e6);
+
+        AgentWallet created = _createVaultWallet(owner, 9);
+        assertEq(address(created.adapterRegistry()), address(releaseRegistry));
     }
 
     function test_FirstBlockOnAWalletAppliesWhetherItIsATargetOrAnAdapter() public {
