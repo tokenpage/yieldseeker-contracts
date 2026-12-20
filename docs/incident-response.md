@@ -32,6 +32,19 @@ The deployer key is a timelock proposer and canceller and an emergency admin of 
 - The old deployer `0xF8CBf6437d2473eC59885299Af38D9A13cE97ecA` holds no roles: none on the timelock, none on V3, and its `EMERGENCY_ROLE` on the V2 sell list (`agentWalletV2SwapSellPolicy`) and the V2 vault registry was revoked by the batch `0xb18eacf8…d78d`, executed in December 2026. Nothing needs doing if it is compromised.
 - If the krishan711.eth key is compromised, schedule a batch that revokes its `EMERGENCY_ROLE` on the factory, both V3 registries, the price oracle, the sell list, the V2 sell list and the V2 vault registry, and follow steps 3, 5 and 6 of [Compromised deployer key](#compromised-deployer-key). In the same batch, after the revocations, register everything again as in step 4: `registerAdapter` for every adapter and then `setTargetAdapter` for every target on each registry, `setSource` for every price source and `addSellableTokens` for both sell lists. Otherwise anything the key removes in the 4 days before the batch runs needs a second operation and another 4 days, about 8 days in total. Before the next `Deploy.s.sol` run, remove or replace `KRISHAN711_ETH` in `Deploy.s.sol`: a rerun grants it again whenever it is missing.
 
+## Fault in the wallet implementation
+
+Only an owner can upgrade their wallet, so after a fault in the wallet code some wallets stay on the faulty implementation until their owners act. A registry pause covers all of them at once, but unpausing releases all of them at once too, the faulty ones included. To release only the wallets that have upgraded:
+
+1. Call `pause()` on the affected registry with `EMERGENCY_ROLE`. Do not schedule its `unpause()`: this registry stays paused for good. Owners can still exit and withdraw by calling their wallet directly.
+2. Build the fixed implementation so that it reads its registry under a new key instead of its agent profile: `_syncFromFactory()` sets the registry to `FACTORY.adapterRegistry(keccak256(abi.encode(agentProfile(), "release-1")))`, and reverts if that registry has no code. The fee tracker and swap policy are still read under the agent profile.
+3. Deploy a new registry and, in one timelock batch, register in it every adapter and target of the paused one (`registerAdapter` before `setTargetAdapter`), call `factory.setAdapterRegistry(releaseKey, newRegistry)` and call `factory.setAgentWalletImplementation(fixedImplementation)`. Execute it after the 4-day delay.
+4. Owners call `upgradeToLatest()` from their own address; it is refused through an EntryPoint while the old registry is paused. The upgrade syncs, so the wallet moves to the new registry and its automation resumes. New wallets are created on the fixed implementation and use the new registry from the start.
+5. A wallet still on the faulty implementation keeps reading the old key, so `syncFromFactory()`, which anyone can call, leaves it on the paused registry. Its owner can still exit directly, or upgrade.
+6. Point `script/config/base.json`, `deployments.json` and the deploy scripts at the new registry before the next run, and grant `EMERGENCY_ROLE` on it as on the old one.
+
+Do not use `factory.setAdapterRegistry(agentProfile, newRegistry)` for this: anyone can sync a faulty wallet onto the new registry. `test_UpgradedWalletsLeaveAPausedRegistryWhileOthersStayPaused` runs these steps against a stand-in implementation.
+
 ## Emergency target removal and recovery
 
 After an emergency target removal, cancel any scheduled timelock operation that would restore it with `cancel(id)` and `CANCELLER_ROLE`, and repeat the removal in every registry that maps the target or registers the adapter: the V2 vault registry, the V3 vault registry and the borrow registry. The routers, Merkl and the agent-transfer adapter are in the borrow registry too. Scripts can put a removed target back:
