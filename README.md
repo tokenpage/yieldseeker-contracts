@@ -142,7 +142,7 @@ It **can** still, within the adapters' rules:
 
 Full detail, including every accepted risk: [docs/security.md](docs/security.md). What to do when a key is compromised: [docs/incident-response.md](docs/incident-response.md).
 
-Audit reports: [Adevar Labs, December 2026](audits/20261218-adevar.pdf), covering the V3 agent wallets at commit `2441e63`, and [Nethermind, March 2026](audits/20260305-nethermind.pdf). Configuration added after `2441e63` was not part of the Adevar review.
+Audit reports: [Adevar Labs, December 2026](audits/20261218-adevar.pdf), covering the V3 agent wallets at commit `2441e63`, and [Nethermind, March 2026](audits/20260305-nethermind.pdf).
 
 ## Deployment and operations
 
