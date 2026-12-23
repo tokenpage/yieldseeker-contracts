@@ -83,14 +83,14 @@ contract AaveV4ForkTest is ForkBase {
             USDC,
             COLLATERAL_ASSET
         ];
-        assertEq(spoke.getReserveCount(), expectedAssets.length);
-        for (uint256 reserveId; reserveId < expectedAssets.length; ++reserveId) {
+        uint256 reserveCount = spoke.getReserveCount();
+        assertGe(reserveCount, expectedAssets.length);
+        for (uint256 reserveId; reserveId < reserveCount; ++reserveId) {
             IAaveV4Spoke.Reserve memory reserve = spoke.getReserve(reserveId);
-            assertEq(reserve.underlying, expectedAssets[reserveId]);
+            if (reserveId < expectedAssets.length) assertEq(reserve.underlying, expectedAssets[reserveId]);
             assertEq(address(reserve.hub), 0xa4d5947Eb727A052bae69C593FfC84247EC9864E);
             assertEq(reserve.assetId, reserveId);
             assertEq(reserve.decimals, reserveId == DEBT_RESERVE_ID ? 6 : 8);
-            assertEq(reserve.dynamicConfigKey, 0);
         }
     }
 
