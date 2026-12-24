@@ -60,8 +60,8 @@ contract ConfigureScript is Script {
     address[] internal _marketDebts;
     bytes32[] internal _collateralVenues;
     uint256 internal _warnings;
-    // About 75k gas per operation; with the Deploy batch and the factory handover, a launch bundle stays under 15M gas
-    uint256 internal constant MAX_OPERATIONS = 130;
+    // About 75k gas per operation. A larger run is split into batches chained by predecessor, so the timelock only runs them in order
+    uint256 internal constant MAX_OPERATIONS_PER_BATCH = 50;
 
     function run() public {
         run(bytes32(0));
@@ -337,22 +337,29 @@ contract ConfigureScript is Script {
             console2.log("-> Nothing to configure: the chain already matches", CONFIG_PATH);
             return;
         }
-        require(_targets.length <= MAX_OPERATIONS, string.concat(vm.toString(_targets.length), " operations exceed the per-batch limit; add the new config entries in more than one run"));
         AdminTimelock timelock = AdminTimelock(payable(_deployments.readAddress(".adminTimelock")));
         uint256 delay = timelock.getMinDelay();
-        uint256[] memory values = new uint256[](_targets.length);
-        bytes32 salt = keccak256(abi.encode("configure", block.number));
-        console2.log("-> Scheduling", _targets.length, "operations in one batch");
-        console2.log("-> Batch operation ID:", vm.toString(timelock.hashOperationBatch(_targets, values, _datas, _predecessor, salt)));
+        console2.log("-> Scheduling", _targets.length, "operations in batches of at most", MAX_OPERATIONS_PER_BATCH);
+        bytes32 predecessor = _predecessor;
         vm.startBroadcast(vm.envUint("DEPLOYER_PRIVATE_KEY"));
-        timelock.scheduleBatch(_targets, values, _datas, _predecessor, salt, delay);
-        if (delay == 0) {
-            timelock.executeBatch(_targets, values, _datas, _predecessor, salt);
-            console2.log("-> Executed immediately (zero delay)");
-        } else {
-            console2.log("-> Execute from the Safe after the delay: ./script/check-timelock.sh");
+        for (uint256 start = 0; start < _targets.length; start += MAX_OPERATIONS_PER_BATCH) {
+            uint256 size = _targets.length - start < MAX_OPERATIONS_PER_BATCH ? _targets.length - start : MAX_OPERATIONS_PER_BATCH;
+            address[] memory targets = new address[](size);
+            bytes[] memory datas = new bytes[](size);
+            for (uint256 i = 0; i < size; i++) {
+                targets[i] = _targets[start + i];
+                datas[i] = _datas[start + i];
+            }
+            uint256[] memory values = new uint256[](size);
+            bytes32 salt = keccak256(abi.encode("configure", block.number, start));
+            bytes32 batchId = timelock.hashOperationBatch(targets, values, datas, predecessor, salt);
+            console2.log("-> Batch operation ID:", vm.toString(batchId), "operations:", size);
+            timelock.scheduleBatch(targets, values, datas, predecessor, salt, delay);
+            if (delay == 0) timelock.executeBatch(targets, values, datas, predecessor, salt);
+            predecessor = batchId;
         }
         vm.stopBroadcast();
+        console2.log(delay == 0 ? "-> Executed immediately (zero delay)" : "-> Execute from the Safe after the delay: ./script/check-timelock.sh");
     }
 
     function _op(address target, bytes memory data, string memory label) internal {
