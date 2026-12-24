@@ -35,10 +35,10 @@ Everything else the registries, price oracle and sell list hold comes from `scri
 forge script script/Deploy.s.sol:DeployScript --rpc-url "$RPC_NODE_URL_8453" --broadcast --verify
 ```
 
-Before a production run, use `./script/dry-run-deploy.sh`. It runs `Deploy.s.sol` on a local Base fork and has the Safe hand the factory over, schedules `Configure.s.sol` with the Deploy batch as predecessor, warps past the delay, executes both batches as the Safe and requires a second run of each script to schedule nothing. It fails if:
+Before a production run, use `./script/dry-run-deploy.sh`. It runs `Deploy.s.sol` on a local Base fork and has the Safe hand the factory over, schedules `Configure.s.sol` with the Deploy batch as predecessor, warps past the delay, executes every batch in order as the Safe and requires a second run of each script to schedule nothing. It fails if:
 
 - Configure reports an on-chain entry the config lacks or would move a target to another adapter;
-- the handover and both batches together use more than 15,000,000 gas (they share one Safe transaction in production, under Base's 16,777,216 cap; the launch took about 10,000,000);
+- the handover and all batches together use more than 15,000,000 gas (they share one Safe transaction in production, under Base's 16,777,216 cap; the launch took about 12,400,000);
 - the factory isn't at the address computed from the Safe and its bytecode, or its roles didn't end with the timelock, the server, the deployer and krishan711.eth.
 
 It sends the Safe's calls one by one, so it does not exercise the Transaction Builder bundle that `check-timelock.sh` writes. It restores `deployments.json`, `broadcast/Deploy.s.sol` and `broadcast/Configure.s.sol` afterwards. It requires `anvil`, `cast`, `forge`, `jq` and `RPC_NODE_URL_8453`.
@@ -93,7 +93,7 @@ To deploy on a new chain:
 
 V2 wallets use `agentWalletV2AdapterRegistry`, V2 adapters and the legacy V2 fee tracker. V3 vault wallets use `vaultAdapterRegistry`, V3 adapters and the V3 vault fee tracker. One registry maps a target to one adapter, so the V2 and V3 vault adapters cannot share a registry. Until all V2 wallets have moved to V3, the two registries must contain the same vault targets, except Moonwell: `mUSDC` and the Moonwell comptroller are mapped in the V2 registry only, because V3 has no Compound V2 or Moonwell adapters.
 
-- `Configure.s.sol` maps every `vaultTargets` entry in both registries, to the V2 and the V3 adapter of its kind, in one timelock batch. The V2-only kinds `compoundV2` and `moonwellReward` are mapped in the V2 registry alone.
+- `Configure.s.sol` maps every `vaultTargets` entry in both registries, to the V2 and the V3 adapter of its kind, in the same run. The V2-only kinds `compoundV2` and `moonwellReward` are mapped in the V2 registry alone.
 - Both profile policies read the same `swapSellPolicy` sell-token list. It is V3's own: the V2 swap adapters keep the older list `agentWalletV2SwapSellPolicy` (`0x1CE5…F3EC`), which `Configure.s.sol` no longer changes.
 - Repeat emergency target removals in every registry that maps the target, including the borrow registry.
 - The V3 vault and borrow registries map the agent-transfer adapter to itself as a target. The V2 registry does not.
@@ -106,13 +106,13 @@ V2 wallets use `agentWalletV2AdapterRegistry`, V2 adapters and the legacy V2 fee
 forge script script/Configure.s.sol:ConfigureScript --rpc-url "$RPC_NODE_URL_8453" --broadcast
 ```
 
-It compares every entry with the chain and schedules only what is missing or different, as one timelock batch of at most 130 operations (about 75,000 gas each; add larger changes over several runs). With nothing to do it schedules nothing. It never removes anything.
+It compares every entry with the chain and schedules only what is missing or different, in timelock batches of at most 50 operations (about 75,000 gas each). A larger run becomes several batches, each with the one before it as predecessor, so the timelock only runs them in order. With nothing to do it schedules nothing. It never removes anything.
 
 - It prints a `!!` warning for each sellable token, and each target of the V2 or V3 vault registry, on-chain that the config lacks. The V3 vault registry check skips targets mapped to Deploy's own adapters, targets of unregistered adapters don't show, and price sources aren't checked because the oracle can't list them.
 - A borrow market on-chain that the config lacks (a borrow registry target of one of the three borrow adapters) stops the run instead, since the market rules below only see markets in the config: keep a market in the config until an emergency removal has taken its target out of the registry. Removal is an emergency-role action, and a run schedules again any entry still in the config, so take an entry out of the config when it is removed in an emergency.
 - It reverts while any of the three registries is paused, and refuses a config with an unknown section.
 
-At launch, schedule it straight after `Deploy.s.sol`, with the Deploy batch's operation ID (Deploy prints it) as predecessor: `--sig "run(bytes32)" <DEPLOY_BATCH_ID>`. The predecessor must be a pending timelock operation; V3 adapters that are not registered yet then count as registered (V2 adapters must already be), and the timelock runs the Configure batch only after the Deploy batch, so launch needs one delay, not two. Pass only the Deploy batch that registers those adapters. `dry-run-deploy.sh` runs exactly this on a fork.
+At launch, schedule it straight after `Deploy.s.sol`, with the Deploy batch's operation ID (Deploy prints it) as predecessor: `--sig "run(bytes32)" <DEPLOY_BATCH_ID>`. The predecessor must be a pending timelock operation; V3 adapters that are not registered yet then count as registered (V2 adapters must already be), and the timelock runs the Configure batches only after the Deploy batch, so launch needs one delay, not two. Pass only the Deploy batch that registers those adapters. `dry-run-deploy.sh` runs exactly this on a fork.
 
 Before scheduling, it checks:
 

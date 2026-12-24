@@ -55,18 +55,19 @@ run_configure() {
   forge script script/Configure.s.sol:ConfigureScript --rpc-url "$RPC" --broadcast --skip "test/**" --out "$WORK/out" --cache-path "$WORK/cache" --sig "run(bytes32)" "$1" 2>&1
 }
 
-# Executes the last batch a script scheduled, as the Safe, and adds its gas to TOTAL_GAS
+# Executes every batch a script scheduled, in order, as the Safe, and adds their gas to TOTAL_GAS
 TOTAL_GAS=0
-execute_scheduled_batch() {
+execute_scheduled_batches() {
   local SCHEDULE RECEIPT
-  SCHEDULE=$(jq -c '[.transactions[] | select(.function // "" | startswith("scheduleBatch"))] | last | .arguments' "broadcast/$1.s.sol/8453/run-latest.json")
-  RECEIPT=$(cast send "$TIMELOCK" "executeBatch(address[],uint256[],bytes[],bytes32,bytes32)" \
-    "$(echo "$SCHEDULE" | jq -r '.[0]')" "$(echo "$SCHEDULE" | jq -r '.[1]')" "$(echo "$SCHEDULE" | jq -r '.[2]')" \
-    "$(echo "$SCHEDULE" | jq -r '.[3]')" "$(echo "$SCHEDULE" | jq -r '.[4]')" \
-    --from "$SAFE" --unlocked --gas-limit 16000000 --rpc-url "$RPC" --json)
-  [ "$(jq -r .status <<< "$RECEIPT")" = "0x1" ] || { echo "$1 executeBatch failed"; exit 1; }
-  TOTAL_GAS=$(( TOTAL_GAS + $(jq -r .gasUsed <<< "$RECEIPT") ))
-  echo "$1 batch executed as the Safe ($(( $(jq -r .gasUsed <<< "$RECEIPT") )) gas)"
+  while read -r SCHEDULE; do
+    RECEIPT=$(cast send "$TIMELOCK" "executeBatch(address[],uint256[],bytes[],bytes32,bytes32)" \
+      "$(echo "$SCHEDULE" | jq -r '.[0]')" "$(echo "$SCHEDULE" | jq -r '.[1]')" "$(echo "$SCHEDULE" | jq -r '.[2]')" \
+      "$(echo "$SCHEDULE" | jq -r '.[3]')" "$(echo "$SCHEDULE" | jq -r '.[4]')" \
+      --from "$SAFE" --unlocked --gas-limit 16000000 --rpc-url "$RPC" --json < /dev/null)
+    [ "$(jq -r .status <<< "$RECEIPT")" = "0x1" ] || { echo "$1 executeBatch failed"; exit 1; }
+    TOTAL_GAS=$(( TOTAL_GAS + $(jq -r .gasUsed <<< "$RECEIPT") ))
+    echo "$1 batch executed as the Safe ($(( $(jq -r .gasUsed <<< "$RECEIPT") )) gas)"
+  done < <(jq -c '.transactions[] | select(.function // "" | startswith("scheduleBatch")) | .arguments' "broadcast/$1.s.sol/8453/run-latest.json")
 }
 
 batch_id() {
@@ -102,14 +103,14 @@ if grep -E "^[[:space:]]*!!|replacing the adapter of" <<< "$CONFIGURE"; then
   echo "Configure found on-chain entries the config lacks, or would re-route a target to another adapter; fix script/config/base.json"
   exit 1
 fi
-CONFIGURE_OPS=$(echo "$CONFIGURE" | sed -n 's/.*Scheduling \([0-9]*\) operations in one batch.*/\1/p')
-echo "First Configure run: scheduled ${CONFIGURE_OPS:-0} operations behind the Deploy batch"
+CONFIGURE_OPS=$(echo "$CONFIGURE" | sed -n 's/.*Scheduling \([0-9]*\) operations in batches.*/\1/p')
+echo "First Configure run: scheduled ${CONFIGURE_OPS:-0} operations in $(grep -c "Batch operation ID" <<< "$CONFIGURE") batches behind the Deploy batch"
 
 DELAY=$(cast call "$TIMELOCK" "getMinDelay()(uint256)" --rpc-url "$RPC" | awk '{print $1}')
 cast rpc evm_increaseTime $(( DELAY + 1 )) --rpc-url "$RPC" >/dev/null
 cast rpc evm_mine --rpc-url "$RPC" >/dev/null
-[ -z "$OPS" ] || execute_scheduled_batch Deploy
-[ -z "$CONFIGURE_OPS" ] || execute_scheduled_batch Configure
+[ -z "$OPS" ] || execute_scheduled_batches Deploy
+[ -z "$CONFIGURE_OPS" ] || execute_scheduled_batches Configure
 # check-timelock.sh puts the handover and every ready batch in one Safe transaction; keep a margin for the Safe and MultiSend
 echo "Handover and batches together: $TOTAL_GAS gas"
 [ "$TOTAL_GAS" -le 15000000 ] || { echo "Over 15,000,000 gas: one Safe transaction would come too close to Base's 16,777,216 cap; execute the batches in separate Safe transactions"; exit 1; }
