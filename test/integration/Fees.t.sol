@@ -10,6 +10,7 @@ import {IYieldSeekerFeeModule} from "../../src/fees/IYieldSeekerFeeModule.sol";
 import {YIELD_FEE, YieldSeekerYieldFeeModule} from "../../src/fees/YieldFeeModule.sol";
 import {ReplacementYieldFeeModule} from "../mocks/MockReplacementFeeModules.sol";
 import {IntegrationBase} from "./IntegrationBase.t.sol";
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 
 error FeeModuleActionFailed();
@@ -78,10 +79,45 @@ contract ViewFailingFeeModule is IYieldSeekerFeeModule {
     }
 }
 
+/// @dev Reports a fee of 1 only when it is called with the gas it needs, and fails otherwise
+contract GasNeedingFeeModule is IYieldSeekerFeeModule {
+    address public immutable override FEE_TRACKER;
+    bytes32 public immutable override FEE_TYPE;
+    uint256 public immutable GAS_NEEDED;
+
+    function REPLACES() external pure returns (address) {
+        return address(0);
+    }
+
+    constructor(address tracker, bytes32 feeType, uint256 gasNeeded) {
+        FEE_TRACKER = tracker;
+        FEE_TYPE = feeType;
+        GAS_NEEDED = gasNeeded;
+    }
+
+    function isValidPlan(bytes calldata) external pure override returns (bool) {
+        return true;
+    }
+
+    function onAction(address, bytes32, bytes calldata, uint256) external pure override returns (uint256) {
+        return 0;
+    }
+
+    function isAccountedToken(address, address) external pure override returns (bool) {
+        return false;
+    }
+
+    function feesOwedInBaseAsset(address) external view override returns (uint256) {
+        if (gasleft() < GAS_NEEDED) revert FeeModuleActionFailed();
+        return 1;
+    }
+}
+
 contract FeesIntegrationTest is IntegrationBase {
     uint256 private constant USDC = 1e6;
     bytes32 private constant ACTION_FAILURE_FEE = keccak256("actionFailure");
     bytes32 private constant VIEW_FAILURE_FEE = keccak256("viewFailure");
+    bytes32 private constant GAS_NEEDING_FEE = keccak256("gasNeeding");
 
     function testWalletPlansAreChosenAtCreationForEachProfile() public {
         AgentWallet defaultVaultWallet = _createVaultWallet(owner, 1);
@@ -427,6 +463,36 @@ contract FeesIntegrationTest is IntegrationBase {
 
         vm.expectRevert(InsufficientGasForModules.selector);
         borrowFeeTracker.feesOwedInBaseAsset{gas: 50_000}(address(wallet));
+    }
+
+    function testFeeViewThatPassesTheGasCheckGivesEachModuleItsWholeGasLimit() public {
+        AgentWallet wallet = _createVaultWallet(owner, 51);
+        GasNeedingFeeModule module = new GasNeedingFeeModule(address(vaultFeeTracker), GAS_NEEDING_FEE, vaultFeeTracker.MODULE_GAS_LIMIT() - 1_000);
+        vaultFeeTracker.setFeeModule(GAS_NEEDING_FEE, module);
+        uint256 answered;
+        uint256 refused;
+        for (uint256 gasSent = 150_000; gasSent <= 300_000; gasSent += 250) {
+            try vaultFeeTracker.feesOwedInBaseAsset{gas: gasSent}(address(wallet)) returns (uint256 owed) {
+                assertEq(owed, 1, "the tracker answered although a module was short of gas");
+                answered++;
+            } catch {
+                refused++;
+            }
+        }
+        assertGt(answered, 0);
+        assertGt(refused, 0);
+    }
+
+    function testWithdrawalWithNoFeesOwedSendsNothingToTheCollector() public {
+        AgentWallet wallet = _createVaultWallet(owner, 52);
+        _fundWallet(wallet, address(usdc), 100 * USDC);
+        uint256 ownerBefore = usdc.balanceOf(owner);
+
+        vm.expectCall(address(usdc), abi.encodeCall(IERC20.transfer, (feeCollector, 0)), 0);
+        vm.prank(owner);
+        wallet.withdrawAllAssetToUser(owner, address(usdc));
+
+        assertEq(usdc.balanceOf(owner) - ownerBefore, 100 * USDC);
     }
 
     function testPlainBorrowCollateralTradeDoesNotAccrueYieldFees() public {
